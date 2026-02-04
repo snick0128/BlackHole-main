@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CORS Proxy Tester</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            max-width: 900px;
+            margin: 50px auto;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .container {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+        }
+
+        h1 {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+
+        .test-section {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 10px;
+            padding: 20px;
+            margin: 20px 0;
+        }
+
+        button {
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: 600;
+            transition: transform 0.2s;
+            width: 100%;
+            margin: 10px 0;
+        }
+
+        button:hover {
+            transform: translateY(-2px);
+        }
+
+        button:active {
+            transform: translateY(0);
+        }
+
+        .result {
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 8px;
+            padding: 15px;
+            margin-top: 15px;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+            max-height: 300px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+        }
+
+        .success {
+            color: #4ade80;
+        }
+
+        .error {
+            color: #f87171;
+        }
+
+        .info {
+            color: #60a5fa;
+        }
+
+        .status {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: bold;
+            margin-left: 10px;
+        }
+
+        .status.success {
+            background: #4ade80;
+            color: #000;
+        }
+
+        .status.error {
+            background: #f87171;
+            color: #000;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <h1>🚀 CORS Proxy Tester</h1>
+
+        <div class="test-section">
+            <h3>Test 1: JioSaavn Home Data <span id="status1" class="status"></span></h3>
+            <button onclick="testJioSaavnHome()">Run Test</button>
+            <div id="result1" class="result"></div>
+        </div>
+
+        <div class="test-section">
+            <h3>Test 2: JioSaavn Search <span id="status2" class="status"></span></h3>
+            <button onclick="testJioSaavnSearch()">Run Test</button>
+            <div id="result2" class="result"></div>
+        </div>
+
+        <div class="test-section">
+            <h3>Test 3: General URL (Google) <span id="status3" class="status"></span></h3>
+            <button onclick="testGeneral()">Run Test</button>
+            <div id="result3" class="result"></div>
+        </div>
+
+        <div class="test-section">
+            <h3>Test 4: Spotify Charts <span id="status4" class="status"></span></h3>
+            <button onclick="testSpotify()">Run Test</button>
+            <div id="result4" class="result"></div>
+        </div>
+    </div>
+
+    <script>
+        const PROXY = 'https://soul-saavn-proxy.snick0128.workers.dev/';
+
+        function updateStatus(testNum, success) {
+            const statusEl = document.getElementById(`status${testNum}`);
+            statusEl.textContent = success ? '✓ PASS' : '✗ FAIL';
+            statusEl.className = `status ${success ? 'success' : 'error'}`;
+        }
+
+        function displayResult(testNum, message, isError = false) {
+            const resultEl = document.getElementById(`result${testNum}`);
+            resultEl.innerHTML = `<span class="${isError ? 'error' : 'success'}">${message}</span>`;
+        }
+
+        async function testJioSaavnHome() {
+            const resultEl = document.getElementById('result1');
+            resultEl.innerHTML = '<span class="info">Testing...</span>';
+
+            try {
+                const targetUrl = 'https://www.jiosaavn.com/api.php?_format=json&_marker=0&api_version=4&ctx=web6dot0&__call=webapi.getLaunchData';
+                const proxyUrl = `${PROXY}?${encodeURIComponent(targetUrl)}`;
+
+                const response = await fetch(proxyUrl);
+                const data = await response.json();
+
+                if (response.ok && !data.error) {
+                    const preview = JSON.stringify(data, null, 2).substring(0, 500);
+                    displayResult(1, `✓ SUCCESS!\nStatus: ${response.status}\nData preview:\n${preview}...`);
+                    updateStatus(1, true);
+                } else {
+                    displayResult(1, `✗ FAILED\nStatus: ${response.status}\nError: ${JSON.stringify(data, null, 2)}`, true);
+                    updateStatus(1, false);
+                }
+            } catch (error) {
+                displayResult(1, `✗ ERROR: ${error.message}`, true);
+                updateStatus(1, false);
+            }
+        }
+
+        async function testJioSaavnSearch() {
+            const resultEl = document.getElementById('result2');
+            resultEl.innerHTML = '<span class="info">Testing...</span>';
+
+            try {
+                const targetUrl = 'https://www.jiosaavn.com/api.php?_format=json&_marker=0&api_version=4&ctx=web6dot0&p=1&q=Shape%20of%20You&n=20&__call=search.getResults';
+                const proxyUrl = `${PROXY}?${encodeURIComponent(targetUrl)}`;
+
+                const response = await fetch(proxyUrl);
+                const data = await response.json();
+
+                if (response.ok && data.results) {
+                    displayResult(2, `✓ SUCCESS!\nStatus: ${response.status}\nFound ${data.results.length} results\nFirst result: ${data.results[0]?.title || 'N/A'}`);
+                    updateStatus(2, true);
+                } else {
+                    displayResult(2, `✗ FAILED\nStatus: ${response.status}\nResponse: ${JSON.stringify(data, null, 2)}`, true);
+                    updateStatus(2, false);
+                }
+            } catch (error) {
+                displayResult(2, `✗ ERROR: ${error.message}`, true);
+                updateStatus(2, false);
+            }
+        }
+
+        async function testGeneral() {
+            const resultEl = document.getElementById('result3');
+            resultEl.innerHTML = '<span class="info">Testing...</span>';
+
+            try {
+                const targetUrl = 'https://www.google.com';
+                const proxyUrl = `${PROXY}?${encodeURIComponent(targetUrl)}`;
+
+                const response = await fetch(proxyUrl);
+                const text = await response.text();
+
+                if (response.ok && text.includes('google')) {
+                    displayResult(3, `✓ SUCCESS!\nStatus: ${response.status}\nReceived HTML from Google (${text.length} bytes)`);
+                    updateStatus(3, true);
+                } else {
+                    displayResult(3, `✗ FAILED\nStatus: ${response.status}\nResponse: ${text.substring(0, 200)}`, true);
+                    updateStatus(3, false);
+                }
+            } catch (error) {
+                displayResult(3, `✗ ERROR: ${error.message}`, true);
+                updateStatus(3, false);
+            }
+        }
+
+        async function testSpotify() {
+            const resultEl = document.getElementById('result4');
+            resultEl.innerHTML = '<span class="info">Testing...</span>';
+
+            try {
+                const targetUrl = 'https://www.volt.fm/charts/spotify-top';
+                const proxyUrl = `${PROXY}?${encodeURIComponent(targetUrl)}`;
+
+                const response = await fetch(proxyUrl);
+                const text = await response.text();
+
+                if (response.ok && text.includes('chart_ranking')) {
+                    displayResult(4, `✓ SUCCESS!\nStatus: ${response.status}\nReceived Spotify charts data (${text.length} bytes)`);
+                    updateStatus(4, true);
+                } else {
+                    displayResult(4, `✗ FAILED\nStatus: ${response.status}\nResponse: ${text.substring(0, 200)}`, true);
+                    updateStatus(4, false);
+                }
+            } catch (error) {
+                displayResult(4, `✗ ERROR: ${error.message}`, true);
+                updateStatus(4, false);
+            }
+        }
+    </script>
+</body>
+
+</html>

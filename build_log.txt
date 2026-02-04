@@ -1,0 +1,584 @@
+Compiling lib/main.dart for the Web...                          
+Wasm dry run findings:
+Found incompatibilities with WebAssembly.
+
+package:on_audio_query_web/on_audio_query_web.dart 20:1 - dart:html unsupported (0)
+package:on_audio_query_web/src/extensions/format_extension.dart 3:1 - dart:html unsupported (0)
+
+Consider addressing these issues to enable wasm builds. See docs for more info: https://docs.flutter.dev/platform-integration/web/wasm
+
+Use --no-wasm-dry-run to disable these warnings.
+Target dart2js failed: ProcessException: Process exited abnormally with exit code 1:
+lib/Screens/Player/audioplayer.dart:303:38:
+Error: Can't find '}' to match '{'.
+        builder: (context, snapshot) {
+                                     ^
+lib/Screens/Player/audioplayer.dart:294:23:
+Error: Can't find ')' to match '('.
+    return Dismissible(
+                      ^
+lib/Screens/Player/audioplayer.dart:756:10:
+Error: Expected a class member, but got ','.
+        },
+         ^
+lib/Screens/Player/audioplayer.dart:757:7:
+Error: Expected a class member, but got ')'.
+      ),
+      ^
+lib/Screens/Player/audioplayer.dart:757:8:
+Error: Expected a class member, but got ','.
+      ),
+       ^
+lib/Screens/Player/audioplayer.dart:758:5:
+Error: Expected a class member, but got ')'.
+    );
+    ^
+lib/Screens/Player/audioplayer.dart:758:6:
+Error: Expected a class member, but got ';'.
+    );
+     ^
+lib/Screens/Player/audioplayer.dart:1126:1:
+Error: Expected a declaration, but got '}'.
+}
+^
+lib/Screens/Library/downloads.dart:283:17:
+Error: The method 'delete' isn't defined for the type 'File'.
+ - 'File' is from 'package:soul/Helpers/platform_stub.dart' ('lib/Helpers/platform_stub.dart').
+      audioFile.delete();
+                ^^^^^^
+lib/Screens/Library/downloads.dart:284:27:
+Error: The method 'exists' isn't defined for the type 'File'.
+ - 'File' is from 'package:soul/Helpers/platform_stub.dart' ('lib/Helpers/platform_stub.dart').
+      if (await imageFile.exists()) {
+                          ^^^^^^
+lib/Screens/Library/downloads.dart:285:19:
+Error: The method 'delete' isn't defined for the type 'File'.
+ - 'File' is from 'package:soul/Helpers/platform_stub.dart' ('lib/Helpers/platform_stub.dart').
+        imageFile.delete();
+                  ^^^^^^
+lib/Screens/Library/downloads.dart:294:69:
+Error: The getter 'path' isn't defined for the type 'File'.
+ - 'File' is from 'package:soul/Helpers/platform_stub.dart' ('lib/Helpers/platform_stub.dart').
+        '${AppLocalizations.of(context)!.failedDelete}: ${audioFile.path}\nError: $e',
+                                                                    ^^^^
+lib/Screens/Library/downloads.dart:580:39:
+Error: The argument type 'File/*1*/' can't be assigned to the parameter type 'File/*2*/'.
+ - 'File/*1*/' is from 'package:soul/Helpers/platform_stub.dart' ('lib/Helpers/platform_stub.dart').
+ - 'File/*2*/' is from 'dart:io'.
+      FileImage songImage = FileImage(File(song['image'].toString()));
+                                      ^
+lib/Screens/Library/downloads.dart:893:13:
+Error: 'HttpClientRequest' isn't a type.
+      final HttpClientRequest request2 =
+            ^^^^^^^^^^^^^^^^^
+lib/Screens/Library/downloads.dart:887:18:
+Error: The method 'create' isn't defined for the type 'File'.
+ - 'File' is from 'package:soul/Helpers/platform_stub.dart' ('lib/Helpers/platform_stub.dart').
+      await file.create();
+                 ^^^^^^
+lib/Screens/Library/downloads.dart:890:14:
+Error: The method 'writeAsBytesSync' isn't defined for the type 'File'.
+ - 'File' is from 'package:soul/Helpers/platform_stub.dart' ('lib/Helpers/platform_stub.dart').
+        file.writeAsBytesSync(image);
+             ^^^^^^^^^^^^^^^^
+lib/Screens/Library/downloads.dart:894:30:
+Error: The method 'getUrl' isn't defined for the type 'HttpClient'.
+ - 'HttpClient' is from 'package:soul/Helpers/platform_stub.dart' ('lib/Helpers/platform_stub.dart').
+          await HttpClient().getUrl(Uri.parse(url));
+                             ^^^^^^
+lib/Screens/Library/downloads.dart:897:18:
+Error: The method 'writeAsBytes' isn't defined for the type 'File'.
+ - 'File' is from 'package:soul/Helpers/platform_stub.dart' ('lib/Helpers/platform_stub.dart').
+      await file.writeAsBytes(bytes2);
+                 ^^^^^^^^^^^^
+lib/Screens/Library/downloads.dart:946:31:
+Error: The argument type 'File/*1*/' can't be assigned to the parameter type 'File/*2*/'.
+ - 'File/*1*/' is from 'package:soul/Helpers/platform_stub.dart' ('lib/Helpers/platform_stub.dart').
+ - 'File/*2*/' is from 'dart:io'.
+                              File(
+                              ^
+lib/Screens/Player/audioplayer.dart:182:23:
+Error: The method 'exists' isn't defined for the type 'File'.
+ - 'File' is from 'package:soul/Helpers/platform_stub.dart' ('lib/Helpers/platform_stub.dart').
+      if (!await file.exists()) {
+                      ^^^^^^
+lib/Screens/Player/audioplayer.dart:184:20:
+Error: The method 'writeAsBytes' isn't defined for the type 'File'.
+ - 'File' is from 'package:soul/Helpers/platform_stub.dart' ('lib/Helpers/platform_stub.dart').
+        await file.writeAsBytes(
+                   ^^^^^^^^^^^^
+lib/Screens/Player/audioplayer.dart:203:35:
+Error: The getter 'path' isn't defined for the type 'File'.
+ - 'File' is from 'package:soul/Helpers/platform_stub.dart' ('lib/Helpers/platform_stub.dart').
+            artUri: Uri.file(file.path),
+                                  ^^^^
+lib/Screens/Player/audioplayer.dart:220:23:
+Error: The method 'exists' isn't defined for the type 'File'.
+ - 'File' is from 'package:soul/Helpers/platform_stub.dart' ('lib/Helpers/platform_stub.dart').
+      if (!await file.exists()) {
+                      ^^^^^^
+lib/Screens/Player/audioplayer.dart:222:20:
+Error: The method 'writeAsBytes' isn't defined for the type 'File'.
+ - 'File' is from 'package:soul/Helpers/platform_stub.dart' ('lib/Helpers/platform_stub.dart').
+        await file.writeAsBytes(
+                   ^^^^^^^^^^^^
+lib/Screens/Player/audioplayer.dart:229:51:
+Error: The argument type 'Directory/*1*/' can't be assigned to the parameter type 'Directory/*2*/'.
+ - 'Directory/*1*/' is from 'dart:io'.
+ - 'Directory/*2*/' is from 'package:soul/Helpers/platform_stub.dart' ('lib/Helpers/platform_stub.dart').
+          await setTags(response[i] as SongModel, tempDir),
+                                                  ^
+lib/Screens/Player/audioplayer.dart:315:17:
+Error: Expected ':' before this.
+                ).then((value) => updateBackgroundColors(value))
+                ^
+lib/Screens/Player/audioplayer.dart:315:17:
+Error: Expected an identifier, but got ')'.
+                ).then((value) => updateBackgroundColors(value))
+                ^
+lib/Screens/Player/audioplayer.dart:311:64:
+Error: Expected ';' after this.
+                ).then((value) => updateBackgroundColors(value))
+                                                               ^
+lib/Screens/Player/audioplayer.dart:315:64:
+Error: Expected ';' after this.
+                ).then((value) => updateBackgroundColors(value))
+                                                               ^
+lib/Screens/Player/audioplayer.dart:316:15:
+Error: Expected an identifier, but got ':'.
+              : getColors(
+              ^
+lib/Screens/Player/audioplayer.dart:316:15:
+Error: Unexpected token ';'.
+              : getColors(
+              ^
+lib/Screens/Player/audioplayer.dart:309:21:
+Error: The argument type 'Object' can't be assigned to the parameter type 'ImageProvider<Object>'.
+ - 'Object' is from 'dart:core'.
+ - 'ImageProvider' is from 'package:flutter/src/painting/image_provider.dart' ('../../flutter/packages/flutter/lib/src/painting/image_provider.dart').
+                    ? FileImage(File(mediaItem.artUri!.toFilePath()) as dynamic)
+                    ^
+lib/Screens/Player/audioplayer.dart:303:18:
+Error: A non-null value must be returned since the return type 'Widget' doesn't allow null.
+ - 'Widget' is from 'package:flutter/src/widgets/framework.dart' ('../../flutter/packages/flutter/lib/src/widgets/framework.dart').
+        builder: (context, snapshot) {
+                 ^
+lib/Screens/Player/audioplayer.dart:315:19:
+Error: The method 'then' isn't defined for the type 'StreamBuilder<MediaItem?>'.
+ - 'StreamBuilder' is from 'package:flutter/src/widgets/async.dart' ('../../flutter/packages/flutter/lib/src/widgets/async.dart').
+ - 'MediaItem' is from 'package:audio_service/audio_service.dart' ('../../.pub-cache/hosted/pub.dev/audio_service-0.18.18/lib/audio_service.dart').
+                ).then((value) => updateBackgroundColors(value))
+                  ^^^^
+lib/Screens/Player/audioplayer.dart:318:21:
+Error: The getter 'mediaItem' isn't defined for the type '_PlayScreenState'.
+ - '_PlayScreenState' is from 'package:soul/Screens/Player/audioplayer.dart' ('lib/Screens/Player/audioplayer.dart').
+                    mediaItem.artUri.toString(),
+                    ^^^^^^^^^
+lib/Screens/Player/audioplayer.dart:348:29:
+Error: The getter 'mediaItem' isn't defined for the type '_PlayScreenState'.
+ - '_PlayScreenState' is from 'package:soul/Screens/Player/audioplayer.dart' ('lib/Screens/Player/audioplayer.dart').
+                            mediaItem.extras!['perma_url'].toString(),
+                            ^^^^^^^^^
+lib/Screens/Player/audioplayer.dart:365:65:
+Error: The getter 'mediaItem' isn't defined for the type '_PlayScreenState'.
+ - '_PlayScreenState' is from 'package:soul/Screens/Player/audioplayer.dart' ('lib/Screens/Player/audioplayer.dart').
+                              MediaItemConverter.mediaItemToMap(mediaItem);
+                                                                ^^^^^^^^^
+lib/Screens/Player/audioplayer.dart:369:31:
+Error: The getter 'mediaItem' isn't defined for the type '_PlayScreenState'.
+ - '_PlayScreenState' is from 'package:soul/Screens/Player/audioplayer.dart' ('lib/Screens/Player/audioplayer.dart').
+                          if (mediaItem.extras?['size'] != null) {
+                              ^^^^^^^^^
+lib/Screens/Player/audioplayer.dart:375:41:
+Error: The getter 'mediaItem' isn't defined for the type '_PlayScreenState'.
+ - '_PlayScreenState' is from 'package:soul/Screens/Player/audioplayer.dart' ('lib/Screens/Player/audioplayer.dart').
+                                        mediaItem.extras!['date_modified']
+                                        ^^^^^^^^^
+lib/Screens/Player/audioplayer.dart:383:38:
+Error: The getter 'mediaItem' isn't defined for the type '_PlayScreenState'.
+ - '_PlayScreenState' is from 'package:soul/Screens/Player/audioplayer.dart' ('lib/Screens/Player/audioplayer.dart').
+                                '${((mediaItem.extras!['size'] as int) / (1024 * 1024)).toStringAsFixed(2)} MB',
+                                     ^^^^^^^^^
+lib/Screens/Player/audioplayer.dart:436:41:
+Error: The getter 'mediaItem' isn't defined for the type '_PlayScreenState'.
+ - '_PlayScreenState' is from 'package:soul/Screens/Player/audioplayer.dart' ('lib/Screens/Player/audioplayer.dart').
+                                  'id': mediaItem.extras?['album_id'],
+                                        ^^^^^^^^^
+lib/Screens/Player/audioplayer.dart:437:44:
+Error: The getter 'mediaItem' isn't defined for the type '_PlayScreenState'.
+ - '_PlayScreenState' is from 'package:soul/Screens/Player/audioplayer.dart' ('lib/Screens/Player/audioplayer.dart').
+                                  'title': mediaItem.album,
+                                           ^^^^^^^^^
+lib/Screens/Player/audioplayer.dart:438:44:
+Error: The getter 'mediaItem' isn't defined for the type '_PlayScreenState'.
+ - '_PlayScreenState' is from 'package:soul/Screens/Player/audioplayer.dart' ('lib/Screens/Player/audioplayer.dart').
+                                  'image': mediaItem.artUri,
+                                           ^^^^^^^^^
+lib/Screens/Player/audioplayer.dart:519:66:
+Error: The getter 'mediaItem' isn't defined for the type '_PlayScreenState'.
+ - '_PlayScreenState' is from 'package:soul/Screens/Player/audioplayer.dart' ('lib/Screens/Player/audioplayer.dart').
+                          AddToPlaylist().addToPlaylist(context, mediaItem);
+                                                                 ^^^^^^^^^
+lib/Screens/Player/audioplayer.dart:524:35:
+Error: The getter 'mediaItem' isn't defined for the type '_PlayScreenState'.
+ - '_PlayScreenState' is from 'package:soul/Screens/Player/audioplayer.dart' ('lib/Screens/Player/audioplayer.dart').
+                              if (mediaItem.extras?['album_id'] != null) ...[
+                                  ^^^^^^^^^
+lib/Screens/Player/audioplayer.dart:585:35:
+Error: The getter 'mediaItem' isn't defined for the type '_PlayScreenState'.
+ - '_PlayScreenState' is from 'package:soul/Screens/Player/audioplayer.dart' ('lib/Screens/Player/audioplayer.dart').
+                              if (mediaItem.extras?['album_id'] != null)
+                                  ^^^^^^^^^
+lib/Screens/Player/audioplayer.dart:653:42:
+Error: The getter 'mediaItem' isn't defined for the type '_PlayScreenState'.
+ - '_PlayScreenState' is from 'package:soul/Screens/Player/audioplayer.dart' ('lib/Screens/Player/audioplayer.dart').
+                              mediaItem: mediaItem,
+                                         ^^^^^^^^^
+lib/Screens/Player/audioplayer.dart:665:42:
+Error: The getter 'mediaItem' isn't defined for the type '_PlayScreenState'.
+ - '_PlayScreenState' is from 'package:soul/Screens/Player/audioplayer.dart' ('lib/Screens/Player/audioplayer.dart').
+                              mediaItem: mediaItem,
+                                         ^^^^^^^^^
+lib/Screens/Player/audioplayer.dart:682:40:
+Error: The getter 'mediaItem' isn't defined for the type '_PlayScreenState'.
+ - '_PlayScreenState' is from 'package:soul/Screens/Player/audioplayer.dart' ('lib/Screens/Player/audioplayer.dart').
+                            mediaItem: mediaItem,
+                                       ^^^^^^^^^
+lib/Screens/Player/audioplayer.dart:694:42:
+Error: The getter 'mediaItem' isn't defined for the type '_PlayScreenState'.
+ - '_PlayScreenState' is from 'package:soul/Screens/Player/audioplayer.dart' ('lib/Screens/Player/audioplayer.dart').
+                              mediaItem: mediaItem,
+                                         ^^^^^^^^^
+lib/Screens/Player/audioplayer.dart:805:23:
+Error: Method not found: 'sleepTimer'.
+                      sleepTimer(mins);
+                      ^^^^^^^^^^
+lib/Screens/Player/audioplayer.dart:844:23:
+Error: Setter not found: '_time'.
+                      _time = value;
+                      ^^^^^
+lib/Screens/Player/audioplayer.dart:861:25:
+Error: Method not found: 'sleepTimer'.
+                        sleepTimer(0);
+                        ^^^^^^^^^^
+lib/Screens/Player/audioplayer.dart:882:36:
+Error: Undefined name '_time'.
+                        sleepTimer(_time.inMinutes);
+                                   ^^^^^
+lib/Screens/Player/audioplayer.dart:882:25:
+Error: Method not found: 'sleepTimer'.
+                        sleepTimer(_time.inMinutes);
+                        ^^^^^^^^^^
+lib/Screens/Player/audioplayer.dart:886:80:
+Error: Undefined name '_time'.
+                          '${AppLocalizations.of(context)!.sleepTimerSetFor} ${_time.inMinutes} ${AppLocalizations.of(context)!.minutes}',
+                                                                               ^^^^^
+lib/Screens/Player/audioplayer.dart:907:16:
+Error: Undefined name 'context'.
+      context: context,
+               ^^^^^^^
+lib/Screens/Player/audioplayer.dart:908:34:
+Error: Undefined name 'context'.
+      title: AppLocalizations.of(context)!.enterSongsCount,
+                                 ^^^^^^^
+lib/Screens/Player/audioplayer.dart:912:9:
+Error: Method not found: 'sleepCounter'.
+        sleepCounter(
+        ^^^^^^^^^^^^
+lib/Screens/Player/audioplayer.dart:915:23:
+Error: Undefined name 'context'.
+        Navigator.pop(context);
+                      ^^^^^^^
+lib/Screens/Player/audioplayer.dart:918:34:
+Error: Undefined name 'context'.
+          '${AppLocalizations.of(context)!.sleepTimerSetFor} $value ${AppLocalizations.of(context)!.songs}',
+                                 ^^^^^^^
+lib/Screens/Player/audioplayer.dart:918:91:
+Error: Undefined name 'context'.
+          '${AppLocalizations.of(context)!.sleepTimerSetFor} $value ${AppLocalizations.of(context)!.songs}',
+                                                                                          ^^^^^^^
+lib/Screens/Player/audioplayer.dart:917:11:
+Error: Undefined name 'context'.
+          context,
+          ^^^^^^^
+lib/Screens/Player/audioplayer.dart:925:33:
+Error: Undefined name 'audioHandler'.
+    final MediaItem mediaItem = audioHandler.mediaItem.value!;
+                                ^^^^^^^^^^^^
+lib/Screens/Player/audioplayer.dart:927:16:
+Error: Undefined name 'context'.
+      context: context,
+               ^^^^^^^
+lib/Screens/Player/audioplayer.dart:959:25:
+Error: Undefined name 'offline'.
+                future: offline
+                        ^^^^^^^
+lib/Screens/Player/audioplayer.dart:1004:33:
+Error: Undefined name 'audioHandler'.
+    final MediaItem mediaItem = audioHandler.mediaItem.value!;
+                                ^^^^^^^^^^^^
+lib/Screens/Player/audioplayer.dart:1006:16:
+Error: Undefined name 'context'.
+      context: context,
+               ^^^^^^^
+lib/Screens/Player/audioplayer.dart:1530:43:
+Error: The argument type 'File/*1*/' can't be assigned to the parameter type 'File/*2*/'.
+ - 'File/*1*/' is from 'package:soul/Helpers/platform_stub.dart' ('lib/Helpers/platform_stub.dart').
+ - 'File/*2*/' is from 'dart:io'.
+                                          File(
+                                          ^
+lib/Screens/Player/audioplayer.dart:1860:37:
+Error: The argument type 'File/*1*/' can't be assigned to the parameter type 'File/*2*/'.
+ - 'File/*1*/' is from 'package:soul/Helpers/platform_stub.dart' ('lib/Helpers/platform_stub.dart').
+ - 'File/*2*/' is from 'dart:io'.
+                                    File(
+                                    ^
+lib/Helpers/audio_query.dart:123:21:
+Error: The method 'exists' isn't defined for the type 'File'.
+ - 'File' is from 'package:soul/Helpers/platform_stub.dart' ('lib/Helpers/platform_stub.dart').
+    if (!await file.exists()) {
+                    ^^^^^^
+lib/Helpers/audio_query.dart:124:18:
+Error: The method 'create' isn't defined for the type 'File'.
+ - 'File' is from 'package:soul/Helpers/platform_stub.dart' ('lib/Helpers/platform_stub.dart').
+      await file.create();
+                 ^^^^^^
+lib/Helpers/audio_query.dart:132:12:
+Error: The method 'writeAsBytesSync' isn't defined for the type 'File'.
+ - 'File' is from 'package:soul/Helpers/platform_stub.dart' ('lib/Helpers/platform_stub.dart').
+      file.writeAsBytesSync(image!);
+           ^^^^^^^^^^^^^^^^
+lib/Helpers/audio_query.dart:134:17:
+Error: The getter 'path' isn't defined for the type 'File'.
+ - 'File' is from 'package:soul/Helpers/platform_stub.dart' ('lib/Helpers/platform_stub.dart').
+    return file.path;
+                ^^^^
+lib/CustomWidgets/miniplayer.dart:108:42:
+Error: The getter 'kIsWeb' isn't defined for the type '_MiniPlayerState'.
+ - '_MiniPlayerState' is from 'package:soul/CustomWidgets/miniplayer.dart' ('lib/CustomWidgets/miniplayer.dart').
+                                child: (!kIsWeb && mediaItem.artUri
+                                         ^^^^^^
+lib/Helpers/downloads_checker.dart:17:60:
+Error: The method 'exists' isn't defined for the type 'File'.
+ - 'File' is from 'package:soul/Helpers/platform_stub.dart' ('lib/Helpers/platform_stub.dart').
+    final bool value = await File(song['path'].toString()).exists();
+                                                           ^^^^^^
+lib/Services/ext_storage_provider.dart:30:29:
+Error: Method not found: 'getExternalStorageDirectory'.
+          directory = await getExternalStorageDirectory();
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+lib/Services/ext_storage_provider.dart:36:32:
+Error: Too many positional arguments: 0 allowed, but 1 found.
+          directory = Directory(newPath);
+                               ^
+lib/Helpers/platform_stub.dart:16:7:
+Info: The class 'Directory' has a constructor that takes no arguments.
+class Directory {
+      ^
+lib/Services/ext_storage_provider.dart:63:27:
+Error: Method not found: 'getDownloadsDirectory'.
+        directory = await getDownloadsDirectory();
+                          ^^^^^^^^^^^^^^^^^^^^^
+lib/Services/ext_storage_provider.dart:39:32:
+Error: The method 'exists' isn't defined for the type 'Directory'.
+ - 'Directory' is from 'package:soul/Helpers/platform_stub.dart' ('lib/Helpers/platform_stub.dart').
+          if (!await directory.exists()) {
+                               ^^^^^^
+lib/Services/ext_storage_provider.dart:44:29:
+Error: The method 'create' isn't defined for the type 'Directory'.
+ - 'Directory' is from 'package:soul/Helpers/platform_stub.dart' ('lib/Helpers/platform_stub.dart').
+            await directory.create(recursive: true);
+                            ^^^^^^
+lib/Services/ext_storage_provider.dart:46:31:
+Error: The method 'exists' isn't defined for the type 'Directory'.
+ - 'Directory' is from 'package:soul/Helpers/platform_stub.dart' ('lib/Helpers/platform_stub.dart').
+          if (await directory.exists()) {
+                              ^^^^^^
+lib/Helpers/import_export_playlist.dart:48:34:
+Error: 'getApplicationDocumentsDirectory' is imported from both 'package:path_provider/path_provider.dart' and 'package:soul/Helpers/platform_stub.dart'.
+  final Directory appDir = await getApplicationDocumentsDirectory();
+                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+lib/Helpers/import_export_playlist.dart:55:56:
+Error: The method 'create' isn't defined for the type 'File'.
+ - 'File' is from 'package:soul/Helpers/platform_stub.dart' ('lib/Helpers/platform_stub.dart').
+  final File file = await File('$temp/$showName.json').create(recursive: true);
+                                                       ^^^^^^
+lib/Helpers/import_export_playlist.dart:56:14:
+Error: The method 'writeAsString' isn't defined for the type 'File'.
+ - 'File' is from 'package:soul/Helpers/platform_stub.dart' ('lib/Helpers/platform_stub.dart').
+  await file.writeAsString(songs);
+             ^^^^^^^^^^^^^
+lib/Helpers/import_export_playlist.dart:59:17:
+Error: The getter 'path' isn't defined for the type 'File'.
+ - 'File' is from 'package:soul/Helpers/platform_stub.dart' ('lib/Helpers/platform_stub.dart').
+    [XFile(file.path)],
+                ^^^^
+lib/Helpers/import_export_playlist.dart:63:18:
+Error: The method 'exists' isn't defined for the type 'File'.
+ - 'File' is from 'package:soul/Helpers/platform_stub.dart' ('lib/Helpers/platform_stub.dart').
+  if (await file.exists()) {
+                 ^^^^^^
+lib/Helpers/import_export_playlist.dart:64:16:
+Error: The method 'delete' isn't defined for the type 'File'.
+ - 'File' is from 'package:soul/Helpers/platform_stub.dart' ('lib/Helpers/platform_stub.dart').
+    await file.delete();
+               ^^^^^^
+lib/Screens/LocalMusic/downed_songs_desktop.dart:85:28:
+Error: Too many positional arguments: 0 allowed, but 1 found.
+      final dir = Directory(path.toString());
+                           ^
+lib/Helpers/platform_stub.dart:16:7:
+Info: The class 'Directory' has a constructor that takes no arguments.
+class Directory {
+      ^
+lib/Services/download.dart:92:27:
+Error: Too many positional arguments: 0 allowed, but 1 found.
+      if (!await Directory(dlPath).exists()) {
+                          ^
+lib/Helpers/platform_stub.dart:16:7:
+Info: The class 'Directory' has a constructor that takes no arguments.
+class Directory {
+      ^
+lib/Services/download.dart:93:24:
+Error: Too many positional arguments: 0 allowed, but 1 found.
+        await Directory(dlPath).create();
+                       ^
+lib/Helpers/platform_stub.dart:16:7:
+Info: The class 'Directory' has a constructor that takes no arguments.
+class Directory {
+      ^
+lib/Services/download.dart:100:27:
+Error: Too many positional arguments: 0 allowed, but 1 found.
+      if (!await Directory(dlPath).exists()) {
+                          ^
+lib/Helpers/platform_stub.dart:16:7:
+Info: The class 'Directory' has a constructor that takes no arguments.
+class Directory {
+      ^
+lib/Services/download.dart:101:24:
+Error: Too many positional arguments: 0 allowed, but 1 found.
+        await Directory(dlPath).create();
+                       ^
+lib/Helpers/platform_stub.dart:16:7:
+Info: The class 'Directory' has a constructor that takes no arguments.
+class Directory {
+      ^
+lib/Services/download.dart:105:57:
+Error: The method 'exists' isn't defined for the type 'File'.
+ - 'File' is from 'package:soul/Helpers/platform_stub.dart' ('lib/Helpers/platform_stub.dart').
+    final bool exists = await File('$dlPath/$filename').exists();
+                                                        ^^^^^^
+lib/Services/download.dart:116:52:
+Error: The method 'exists' isn't defined for the type 'File'.
+ - 'File' is from 'package:soul/Helpers/platform_stub.dart' ('lib/Helpers/platform_stub.dart').
+            while (await File('$dlPath/$filename').exists()) {
+                                                   ^^^^^^
+lib/Services/download.dart:226:70:
+Error: The method 'exists' isn't defined for the type 'File'.
+ - 'File' is from 'package:soul/Helpers/platform_stub.dart' ('lib/Helpers/platform_stub.dart').
+                              while (await File('$dlPath/$filename').exists()) {
+                                                                     ^^^^^^
+lib/Services/download.dart:348:15:
+Error: 'HttpClientRequest' isn't a type.
+        final HttpClientRequest request2 =
+              ^^^^^^^^^^^^^^^^^
+lib/Services/download.dart:278:31:
+Error: A value of type 'Directory/*1*/?' can't be assigned to a variable of type 'Directory/*2*/?'.
+ - 'Directory/*1*/' is from 'dart:io'.
+ - 'Directory/*2*/' is from 'package:soul/Helpers/platform_stub.dart' ('lib/Helpers/platform_stub.dart').
+      final Directory? temp = await getDownloadsDirectory();
+                              ^
+lib/Services/download.dart:284:12:
+Error: The method 'create' isn't defined for the type 'File'.
+ - 'File' is from 'package:soul/Helpers/platform_stub.dart' ('lib/Helpers/platform_stub.dart').
+          .create(recursive: true)
+           ^^^^^^
+lib/Services/download.dart:289:12:
+Error: The method 'create' isn't defined for the type 'File'.
+ - 'File' is from 'package:soul/Helpers/platform_stub.dart' ('lib/Helpers/platform_stub.dart').
+          .create(recursive: true)
+           ^^^^^^
+lib/Services/download.dart:296:12:
+Error: The method 'create' isn't defined for the type 'File'.
+ - 'File' is from 'package:soul/Helpers/platform_stub.dart' ('lib/Helpers/platform_stub.dart').
+          .create(recursive: true)
+           ^^^^^^
+lib/Services/download.dart:300:12:
+Error: The method 'create' isn't defined for the type 'File'.
+ - 'File' is from 'package:soul/Helpers/platform_stub.dart' ('lib/Helpers/platform_stub.dart').
+          .create(recursive: true)
+           ^^^^^^
+lib/Services/download.dart:345:20:
+Error: The method 'writeAsBytes' isn't defined for the type 'File'.
+ - 'File' is from 'package:soul/Helpers/platform_stub.dart' ('lib/Helpers/platform_stub.dart').
+        await file.writeAsBytes(bytes);
+                   ^^^^^^^^^^^^
+lib/Services/download.dart:349:26:
+Error: The method 'getUrl' isn't defined for the type 'HttpClient'.
+ - 'HttpClient' is from 'package:soul/Helpers/platform_stub.dart' ('lib/Helpers/platform_stub.dart').
+            await client.getUrl(Uri.parse(data['image'].toString()));
+                         ^^^^^^
+lib/Services/download.dart:354:21:
+Error: The method 'writeAsBytes' isn't defined for the type 'File'.
+ - 'File' is from 'package:soul/Helpers/platform_stub.dart' ('lib/Helpers/platform_stub.dart').
+        await file2.writeAsBytes(bytes2);
+                    ^^^^^^^^^^^^
+lib/Services/download.dart:433:16:
+Error: The method 'close' isn't defined for the type 'HttpClient'.
+ - 'HttpClient' is from 'package:soul/Helpers/platform_stub.dart' ('lib/Helpers/platform_stub.dart').
+        client.close();
+               ^^^^^
+lib/Services/download.dart:470:25:
+Error: The method 'delete' isn't defined for the type 'File'.
+ - 'File' is from 'package:soul/Helpers/platform_stub.dart' ('lib/Helpers/platform_stub.dart').
+        File(filepath!).delete();
+                        ^^^^^^
+lib/Services/download.dart:471:25:
+Error: The method 'delete' isn't defined for the type 'File'.
+ - 'File' is from 'package:soul/Helpers/platform_stub.dart' ('lib/Helpers/platform_stub.dart').
+        File(filepath2).delete();
+                        ^^^^^^
+Error: Compilation failed.
+  Command: /Users/albertamac/flutter/bin/cache/dart-sdk/bin/dart compile js --platform-binaries=/Users/albertamac/flutter/bin/cache/flutter_web_sdk/kernel --invoker=flutter_tool -Ddart.vm.product=true -DFLUTTER_VERSION=3.35.6 -DFLUTTER_CHANNEL=stable -DFLUTTER_GIT_URL=https://github.com/flutter/flutter.git -DFLUTTER_FRAMEWORK_REVISION=9f455d2486 -DFLUTTER_ENGINE_REVISION=d2913632a4 -DFLUTTER_DART_VERSION=3.9.2 -DFLUTTER_WEB_USE_SKIA=true -DFLUTTER_WEB_USE_SKWASM=false -DFLUTTER_WEB_CANVASKIT_URL=https://www.gstatic.com/flutter-canvaskit/d2913632a4578ee4d0b8b1c4a69888c8a0672c4b/ --native-null-assertions --no-source-maps -O4 --minify -o /Users/albertamac/Downloads/BlackHole-main/.dart_tool/flutter_build/b08d5598e2327e2fadf041fce9025c66/app.dill --packages=/Users/albertamac/Downloads/BlackHole-main/.dart_tool/package_config.json --cfe-only /Users/albertamac/Downloads/BlackHole-main/.dart_tool/flutter_build/b08d5598e2327e2fadf041fce9025c66/main.dart
+#0      RunResult.throwException (package:flutter_tools/src/base/process.dart:118:5)
+#1      _DefaultProcessUtils.run (package:flutter_tools/src/base/process.dart:344:19)
+<asynchronous suspension>
+#2      Dart2JSTarget.build (package:flutter_tools/src/build_system/targets/web.dart:204:5)
+<asynchronous suspension>
+#3      _BuildInstance._invokeInternal (package:flutter_tools/src/build_system/build_system.dart:873:9)
+<asynchronous suspension>
+#4      Future.wait.<anonymous closure> (dart:async/future.dart:525:21)
+<asynchronous suspension>
+#5      _BuildInstance.invokeTarget (package:flutter_tools/src/build_system/build_system.dart:811:32)
+<asynchronous suspension>
+#6      Future.wait.<anonymous closure> (dart:async/future.dart:525:21)
+<asynchronous suspension>
+#7      _BuildInstance.invokeTarget (package:flutter_tools/src/build_system/build_system.dart:811:32)
+<asynchronous suspension>
+#8      FlutterBuildSystem.build (package:flutter_tools/src/build_system/build_system.dart:631:16)
+<asynchronous suspension>
+#9      WebBuilder.buildWeb (package:flutter_tools/src/web/compile.dart:90:34)
+<asynchronous suspension>
+#10     BuildWebCommand.runCommand (package:flutter_tools/src/commands/build_web.dart:282:5)
+<asynchronous suspension>
+#11     FlutterCommand.run.<anonymous closure> (package:flutter_tools/src/runner/flutter_command.dart:1581:27)
+<asynchronous suspension>
+#12     AppContext.run.<anonymous closure> (package:flutter_tools/src/base/context.dart:154:19)
+<asynchronous suspension>
+#13     CommandRunner.runCommand (package:args/command_runner.dart:212:13)
+<asynchronous suspension>
+#14     FlutterCommandRunner.runCommand.<anonymous closure> (package:flutter_tools/src/runner/flutter_command_runner.dart:503:9)
+<asynchronous suspension>
+#15     AppContext.run.<anonymous closure> (package:flutter_tools/src/base/context.dart:154:19)
+<asynchronous suspension>
+#16     FlutterCommandRunner.runCommand (package:flutter_tools/src/runner/flutter_command_runner.dart:438:5)
+<asynchronous suspension>
+#17     run.<anonymous closure>.<anonymous closure> (package:flutter_tools/runner.dart:98:11)
+<asynchronous suspension>
+#18     AppContext.run.<anonymous closure> (package:flutter_tools/src/base/context.dart:154:19)
+<asynchronous suspension>
+#19     main (package:flutter_tools/executable.dart:101:3)
+<asynchronous suspension>
+
+Compiling lib/main.dart for the Web...                             31.9s
+Error: Failed to compile application for the Web.

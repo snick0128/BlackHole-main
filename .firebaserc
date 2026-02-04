@@ -1,0 +1,15 @@
+{
+  "projects": {
+    "default": "soul-84592"
+  },
+  "targets": {
+    "soul-84592": {
+      "hosting": {
+        "main": [
+          "soul-music-in"
+        ]
+      }
+    }
+  },
+  "etags": {}
+}

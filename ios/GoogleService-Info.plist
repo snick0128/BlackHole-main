@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CLIENT_ID</key>
+	<string>464102081692-k0o2qrdg6utcntcllel9fu9ombsruuo8.apps.googleusercontent.com</string>
+	<key>REVERSED_CLIENT_ID</key>
+	<string>com.googleusercontent.apps.464102081692-k0o2qrdg6utcntcllel9fu9ombsruuo8</string>
+	<key>API_KEY</key>
+	<string>AIzaSyDOkvikUERb-pxo8tjKEG6Sau4h7qVGfRQ</string>
+	<key>GCM_SENDER_ID</key>
+	<string>464102081692</string>
+	<key>PLIST_VERSION</key>
+	<string>1</string>
+	<key>BUNDLE_ID</key>
+	<string>com.nick.soul</string>
+	<key>PROJECT_ID</key>
+	<string>soul-84592</string>
+	<key>STORAGE_BUCKET</key>
+	<string>soul-84592.firebasestorage.app</string>
+	<key>IS_ADS_ENABLED</key>
+	<false></false>
+	<key>IS_ANALYTICS_ENABLED</key>
+	<false></false>
+	<key>IS_APPINVITE_ENABLED</key>
+	<true></true>
+	<key>IS_GCM_ENABLED</key>
+	<true></true>
+	<key>IS_SIGNIN_ENABLED</key>
+	<true></true>
+	<key>GOOGLE_APP_ID</key>
+	<string>1:464102081692:ios:25a37934554010c6bad959</string>
+	<key>DATABASE_URL</key>
+	<string>https://soul-84592-default-rtdb.asia-southeast1.firebasedatabase.app</string>
+</dict>
+</plist>

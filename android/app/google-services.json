@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "464102081692",
+    "firebase_url": "https://soul-84592-default-rtdb.asia-southeast1.firebasedatabase.app",
+    "project_id": "soul-84592",
+    "storage_bucket": "soul-84592.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:464102081692:android:e426954971b6223fbad959",
+        "android_client_info": {
+          "package_name": "com.nick.soul"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "464102081692-0ito7ssickjkae9asg2gonu8aou9vtcu.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA5_hhiFxWAF_uoxbtB0uHcI3mFvm-Ynhw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "464102081692-0ito7ssickjkae9asg2gonu8aou9vtcu.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "464102081692-k0o2qrdg6utcntcllel9fu9ombsruuo8.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.nick.soul"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -1,0 +1,878 @@
+import 'dart:io' if (dart.library.html) 'package:soul/Helpers/platform_stub.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:soul/APIs/api.dart';
+import 'package:soul/CustomWidgets/horizontal_albumlist.dart';
+import 'package:soul/CustomWidgets/like_button.dart';
+import 'package:soul/CustomWidgets/on_hover.dart';
+import 'package:soul/CustomWidgets/snackbar.dart';
+import 'package:soul/CustomWidgets/song_tile_trailing_menu.dart';
+import 'package:soul/Helpers/extensions.dart';
+import 'package:soul/Helpers/format.dart';
+import 'package:soul/Screens/Common/song_list.dart';
+import 'package:soul/Screens/Player/audioplayer.dart';
+import 'package:soul/Screens/Search/artists.dart';
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/material.dart';
+import 'package:soul/generated/app_localizations.dart';
+import 'package:hive/hive.dart';
+
+class SaavnHomePage extends StatefulWidget {
+  @override
+  _SaavnHomePageState createState() => _SaavnHomePageState();
+}
+
+class _SaavnHomePageState extends State<SaavnHomePage>
+    with AutomaticKeepAliveClientMixin<SaavnHomePage> {
+  bool fetched = false;
+  List playlists = ['recent', 'playlist'];
+  List preferredLanguage = [];
+  List likedRadio = [];
+  Map data = {};
+  List lists = ['recent', 'playlist'];
+
+  List recentList = [];
+  Map likedArtists = {};
+  List blacklistedHomeSections = [];
+  List playlistNames = [];
+  Map playlistDetails = {};
+
+  int recentIndex = 0;
+  int playlistIndex = 1;
+
+  @override
+  void initState() {
+    super.initState();
+    preferredLanguage = Hive.box('settings')
+        .get('preferredLanguage', defaultValue: ['Hindi']) as List;
+    likedRadio = Hive.box('settings').get('likedRadio', defaultValue: []) as List;
+    data = Hive.box('cache').get('homepage', defaultValue: {}) as Map;
+    final List collections = data['collections'] as List? ?? [];
+    lists = ['recent', 'playlist', ...collections];
+
+    recentList = Hive.box('cache').get('recentSongs', defaultValue: []) as List;
+    likedArtists =
+        Hive.box('settings').get('likedArtists', defaultValue: {}) as Map;
+    blacklistedHomeSections = Hive.box('settings')
+        .get('blacklistedHomeSections', defaultValue: []) as List;
+    final List? pn = Hive.box('settings').get('playlistNames') as List?;
+    playlistNames = pn?.toList() ?? ['Favorite Songs'];
+    playlistDetails =
+        Hive.box('settings').get('playlistDetails', defaultValue: {}) as Map;
+    
+    // Initial data fetch
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        getHomePageData();
+        fetched = true;
+      }
+    });
+  }
+
+  Future<void> getHomePageData() async {
+    Map recievedData = await SaavnAPI().fetchHomePageData();
+    if (recievedData.isNotEmpty) {
+      Hive.box('cache').put('homepage', recievedData);
+      data = recievedData;
+      final List collections = recievedData['collections'] as List? ?? [];
+      lists = ['recent', 'playlist', ...collections];
+      lists.insert((lists.length / 2).round(), 'likedArtists');
+    }
+    setState(() {});
+    recievedData = await FormatResponse.formatPromoLists(data);
+    if (recievedData.isNotEmpty) {
+      Hive.box('cache').put('homepage', recievedData);
+      data = recievedData;
+      final List collections = recievedData['collections'] as List? ?? [];
+      lists = ['recent', 'playlist', ...collections];
+      lists.insert((lists.length / 2).round(), 'likedArtists');
+    }
+    setState(() {});
+  }
+
+  String getSubTitle(Map item) {
+    try {
+      final type = item['type'];
+      switch (type) {
+        case 'charts':
+          return '';
+        case 'radio_station':
+          return item['subtitle'] == null || item['subtitle'].toString() == 'null'
+              ? ''
+              : 'Radio • ${item['subtitle'].toString().unescape()}';
+        case 'playlist':
+          return item['subtitle'] == null || item['subtitle'].toString() == 'null'
+              ? 'Playlist • JioSaavn'
+              : 'Playlist • ${item['subtitle'].toString().unescape()}';
+        case 'song':
+          return item['artist'] == null || item['artist'].toString() == 'null'
+              ? ''
+              : 'Single • ${item['artist'].toString().unescape()}';
+        case 'album':
+          if (item['more_info'] is Map &&
+              item['more_info']['artistMap'] is Map) {
+            final List? artistsList =
+                item['more_info']['artistMap']['artists'] as List?;
+            if (artistsList != null) {
+              final artists =
+                  artistsList.map((artist) => artist['name']).toList();
+              return 'Album • ${artists.join(', ').toString().unescape()}';
+            }
+          }
+          if (item['subtitle'] != null &&
+              item['subtitle'] != '' &&
+              item['subtitle'].toString() != 'null') {
+            return 'Album • ${item['subtitle'].toString().unescape()}';
+          }
+          return 'Album';
+        default:
+          if (item['more_info'] is Map &&
+              item['more_info']['artistMap'] is Map) {
+            final List? artistsList =
+                item['more_info']['artistMap']['artists'] as List?;
+            if (artistsList != null) {
+              final artists =
+                  artistsList.map((artist) => artist['name']).toList();
+              return artists.join(', ').toString().unescape();
+            }
+          }
+          return item['subtitle'] == null || item['subtitle'].toString() == 'null'
+              ? ''
+              : item['subtitle'].toString().unescape();
+      }
+    } catch (e) {
+      return item['subtitle'] == null || item['subtitle'].toString() == 'null'
+          ? ''
+          : item['subtitle'].toString().unescape();
+    }
+  }
+
+  @override
+  bool get wantKeepAlive => true;
+
+  
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+
+    double boxSize =
+        MediaQuery.of(context).size.height > MediaQuery.of(context).size.width
+            ? MediaQuery.of(context).size.width / 2
+            : MediaQuery.of(context).size.height / 2.5;
+    if (boxSize > 250) boxSize = 250;
+
+    final double playlistCardSize = boxSize - 30;
+
+    if (recentList.length < playlistNames.length) {
+      recentIndex = 1;
+      playlistIndex = 0;
+    } else {
+      recentIndex = 1;
+      playlistIndex = 0;
+    }
+    return (data.isEmpty && recentList.isEmpty)
+        ? const Center(
+            child: CircularProgressIndicator(),
+          )
+        : ListView.builder(
+            physics: const BouncingScrollPhysics(),
+            shrinkWrap: true,
+            padding: const EdgeInsets.fromLTRB(0, 0, 0, 20),
+            itemCount: data.isEmpty ? 2 : lists.length,
+            itemBuilder: (context, idx) {
+              if (idx == 0) {
+                // Quick Picks Section (Horizontal Scroll, 4 items per slide)
+                const int itemsPerSlide = 4;
+                if (recentList.length < 2) return const SizedBox();
+                List totalQuickPicks = recentList.take(20).toList();
+
+                final int slideCount = (totalQuickPicks.length / itemsPerSlide).ceil();
+
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            'Quick picks',
+                            style: TextStyle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.white,
+                              letterSpacing: -0.5,
+                            ),
+                          ),
+                          GestureDetector(
+                            onTap: () {
+                              Navigator.push(
+                                context,
+                                PageRouteBuilder(
+                                  opaque: false,
+                                  pageBuilder: (_, __, ___) => PlayScreen(
+                                    songsList: totalQuickPicks,
+                                    index: 0,
+                                    offline: false,
+                                    fromDownloads: false,
+                                    fromMiniplayer: false,
+                                    recommend: true,
+                                  ),
+                                ),
+                              );
+                            },
+                            child: Text(
+                              'PLAY ALL',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.white.withOpacity(0.7),
+                                letterSpacing: 1.0,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    SizedBox(
+                      height: 250, // Height for 4 items (~62px each)
+                      child: ListView.builder(
+                        scrollDirection: Axis.horizontal,
+                        physics: const BouncingScrollPhysics(),
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        itemCount: slideCount,
+                        itemBuilder: (context, slideIdx) {
+                          final int start = slideIdx * itemsPerSlide;
+                          final List slideItems = totalQuickPicks.skip(start).take(itemsPerSlide).toList();
+
+                          return SizedBox(
+                            width: MediaQuery.of(context).size.width * 0.9,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: slideItems.map((item) {
+                                return GestureDetector(
+                                  onTap: () {
+                                    Navigator.push(
+                                      context,
+                                      PageRouteBuilder(
+                                        opaque: false,
+                                        pageBuilder: (_, __, ___) => PlayScreen(
+                                          songsList: totalQuickPicks,
+                                          index: totalQuickPicks.indexOf(item),
+                                          offline: false,
+                                          fromDownloads: false,
+                                          fromMiniplayer: false,
+                                          recommend: true,
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(bottom: 12),
+                                    child: Row(
+                                      children: [
+                                        ClipRRect(
+                                          borderRadius: BorderRadius.circular(6),
+                                          child: CachedNetworkImage(
+                                            imageUrl: item['image']
+                                                .toString()
+                                                .replaceAll('http:', 'https:')
+                                                .replaceAll('50x50', '150x150'),
+                                            width: 48,
+                                            height: 48,
+                                            fit: BoxFit.cover,
+                                            placeholder: (context, url) => const Image(
+                                              image: AssetImage('assets/cover.jpg'),
+                                              fit: BoxFit.cover,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Text(
+                                                item['title'].toString().unescape(),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  fontWeight: FontWeight.w600,
+                                                  fontSize: 15,
+                                                  color: Colors.white,
+                                                ),
+                                              ),
+                                              if (item['artist'] != null &&
+                                                  item['artist'].toString() !=
+                                                      'null')
+                                                Text(
+                                                  item['artist']
+                                                      .toString()
+                                                      .unescape(),
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 13,
+                                                    color: Colors.white
+                                                        .withOpacity(0.5),
+                                                  ),
+                                                ),
+                                            ],
+                                          ),
+                                        ),
+                                        SongTileTrailingMenu(data: item),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              }).toList(),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                );
+              }
+
+              if (idx == 1) {
+                // Speed Dial (Horizontal)
+                if (recentList.length < 5) return const SizedBox();
+                List speedDialList = recentList.skip(4).take(10).toList();
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 25, 16, 12),
+                      child: const Text(
+                        'Speed Dial',
+                        style: TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white,
+                          letterSpacing: -0.5,
+                        ),
+                      ),
+                    ),
+                    HorizontalAlbumsList(
+                      songsList: speedDialList,
+                      onTap: (int index) {
+                        Navigator.push(
+                          context,
+                          PageRouteBuilder(
+                            opaque: false,
+                            pageBuilder: (_, __, ___) => PlayScreen(
+                              songsList: speedDialList,
+                              index: index,
+                              offline: false,
+                              fromDownloads: false,
+                              fromMiniplayer: false,
+                              recommend: true,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                );
+              }
+
+
+
+              if (lists[idx] == 'likedArtists') {
+                final List likedArtistsList = likedArtists.values.toList();
+                return likedArtists.isEmpty
+                    ? const SizedBox()
+                    : Column(
+                        children: [
+                          Row(
+                            children: [
+                              Padding(
+                                padding:
+                                    const EdgeInsets.fromLTRB(10, 10, 0, 5),
+                                child: Text(
+                                  'Liked Artists',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          HorizontalAlbumsList(
+                            songsList: likedArtistsList,
+                            onTap: (int idx) {
+                              Navigator.push(
+                                context,
+                                PageRouteBuilder(
+                                  opaque: false,
+                                  pageBuilder: (_, __, ___) => ArtistSearchPage(
+                                    data: likedArtistsList[idx] as Map,
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ],
+                      );
+              }
+              return (data[lists[idx]] == null ||
+                      blacklistedHomeSections.contains(
+                        data['modules'][lists[idx]]?['title']
+                            ?.toString()
+                            .toLowerCase(),
+                      ))
+                  ? const SizedBox()
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(10, 10, 0, 5),
+                            child: Text(
+                            (data['modules'][lists[idx]]?['title']?.toString().unescape() ?? '') == 'From the community'
+                                ? 'From the Soul'
+                                : (data['modules'][lists[idx]]?['title']?.toString().unescape() ?? ''),
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        SizedBox(
+                          height: boxSize + 15,
+                          child: ListView.builder(
+                            physics: const BouncingScrollPhysics(),
+                            scrollDirection: Axis.horizontal,
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            itemCount: data['modules'][lists[idx]]?['title']
+                                        ?.toString() ==
+                                    'Radio Stations'
+                                ? (data[lists[idx]] as List).length +
+                                    likedRadio.length
+                                : (data[lists[idx]] as List).length,
+                            itemBuilder: (context, index) {
+                              Map item;
+                              if (data['modules'][lists[idx]]?['title']
+                                      ?.toString() ==
+                                  'Radio Stations') {
+                                index < likedRadio.length
+                                    ? item = likedRadio[index] as Map
+                                    : item = data[lists[idx]]
+                                        [index - likedRadio.length] as Map;
+                              } else {
+                                item = data[lists[idx]][index] as Map;
+                              }
+                              final currentSongList = data[lists[idx]]
+                                  .where((e) => e['type'] == 'song')
+                                  .toList();
+                              final subTitle = getSubTitle(item);
+                              if (item.isEmpty) return const SizedBox();
+                              return GestureDetector(
+                                onLongPress: () {
+                                  Feedback.forLongPress(context);
+                                  showDialog(
+                                    context: context,
+                                    builder: (context) {
+                                      return InteractiveViewer(
+                                        child: Stack(
+                                          children: [
+                                            GestureDetector(
+                                              onTap: () =>
+                                                  Navigator.pop(context),
+                                            ),
+                                            AlertDialog(
+                                              shape: RoundedRectangleBorder(
+                                                borderRadius:
+                                                    BorderRadius.circular(15.0),
+                                              ),
+                                              backgroundColor:
+                                                  Colors.transparent,
+                                              contentPadding: EdgeInsets.zero,
+                                              content: Card(
+                                                elevation: 5,
+                                                shape: RoundedRectangleBorder(
+                                                  borderRadius:
+                                                      BorderRadius.circular(
+                                                    item['type'] ==
+                                                            'radio_station'
+                                                        ? 1000.0
+                                                        : 15.0,
+                                                  ),
+                                                ),
+                                                clipBehavior: Clip.antiAlias,
+                                                child: CachedNetworkImage(
+                                                  fit: BoxFit.cover,
+                                                  errorWidget:
+                                                      (context, _, __) =>
+                                                          const Image(
+                                                    fit: BoxFit.cover,
+                                                    image: AssetImage(
+                                                      'assets/cover.jpg',
+                                                    ),
+                                                  ),
+                                                  imageUrl: item['image']
+                                                      .toString()
+                                                      .replaceAll(
+                                                        'http:',
+                                                        'https:',
+                                                      )
+                                                      .replaceAll(
+                                                        '50x50',
+                                                        '500x500',
+                                                      )
+                                                      .replaceAll(
+                                                        '150x150',
+                                                        '500x500',
+                                                      ),
+                                                  placeholder: (context, url) =>
+                                                      Image(
+                                                    fit: BoxFit.cover,
+                                                    image: (item['type'] ==
+                                                                'playlist' ||
+                                                            item['type'] ==
+                                                                'album')
+                                                        ? const AssetImage(
+                                                            'assets/album.png',
+                                                          )
+                                                        : item['type'] ==
+                                                                'artist'
+                                                            ? const AssetImage(
+                                                                'assets/artist.png',
+                                                              )
+                                                            : const AssetImage(
+                                                                'assets/cover.jpg',
+                                                              ),
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      );
+                                    },
+                                  );
+                                },
+                                onTap: () {
+                                  if (item['type'] == 'radio_station') {
+                                    ShowSnackBar().showSnackBar(
+                                      context,
+                                      AppLocalizations.of(context)!
+                                          .connectingRadio,
+                                      duration: const Duration(seconds: 2),
+                                    );
+                                    SaavnAPI()
+                                        .createRadio(
+                                      names: item['more_info']
+                                                      ['featured_station_type']
+                                                  .toString() ==
+                                              'artist'
+                                          ? [
+                                              item['more_info']['query']
+                                                  .toString()
+                                            ]
+                                          : [item['id'].toString()],
+                                      language: item['more_info']['language']
+                                              ?.toString() ??
+                                          'hindi',
+                                      stationType: item['more_info']
+                                              ['featured_station_type']
+                                          .toString(),
+                                    )
+                                        .then((value) {
+                                      if (value != null) {
+                                        SaavnAPI()
+                                            .getRadioSongs(stationId: value)
+                                            .then((value) {
+                                          value.shuffle();
+                                          Navigator.push(
+                                            context,
+                                            PageRouteBuilder(
+                                              opaque: false,
+                                              pageBuilder: (_, __, ___) =>
+                                                  PlayScreen(
+                                                songsList: value,
+                                                index: 0,
+                                                offline: false,
+                                                fromDownloads: false,
+                                                fromMiniplayer: false,
+                                                recommend: true,
+                                              ),
+                                            ),
+                                          );
+                                        });
+                                      }
+                                    });
+                                  } else {
+                                    Navigator.push(
+                                      context,
+                                      PageRouteBuilder(
+                                        opaque: false,
+                                        pageBuilder: (_, __, ___) =>
+                                            item['type'] == 'song'
+                                                ? PlayScreen(
+                                                    songsList:
+                                                        currentSongList as List,
+                                                    index: currentSongList
+                                                        .indexWhere(
+                                                      (e) =>
+                                                          e['id'] == item['id'],
+                                                    ),
+                                                    offline: false,
+                                                    fromDownloads: false,
+                                                    fromMiniplayer: false,
+                                                    recommend: true,
+                                                  )
+                                                : SongsListPage(
+                                                    listItem: item,
+                                                  ),
+                                      ),
+                                    );
+                                  }
+                                },
+                                child: SizedBox(
+                                  width: boxSize - 30,
+                                  child: HoverBox(
+                                    child: Card(
+                                      elevation: 5,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(
+                                          item['type'] == 'radio_station'
+                                              ? 1000.0
+                                              : 10.0,
+                                        ),
+                                      ),
+                                      clipBehavior: Clip.antiAlias,
+                                      child: CachedNetworkImage(
+                                        fit: BoxFit.cover,
+                                        errorWidget: (context, _, __) =>
+                                            const Image(
+                                          fit: BoxFit.cover,
+                                          image: AssetImage(
+                                            'assets/cover.jpg',
+                                          ),
+                                        ),
+                                        imageUrl: item['image']
+                                            .toString()
+                                            .replaceAll(
+                                              'http:',
+                                              'https:',
+                                            )
+                                            .replaceAll(
+                                              '50x50',
+                                              '500x500',
+                                            )
+                                            .replaceAll(
+                                              '150x150',
+                                              '500x500',
+                                            ),
+                                        placeholder: (context, url) => Image(
+                                          fit: BoxFit.cover,
+                                          image: (item['type'] == 'playlist' ||
+                                                  item['type'] == 'album')
+                                              ? const AssetImage(
+                                                  'assets/album.png',
+                                                )
+                                              : item['type'] == 'artist'
+                                                  ? const AssetImage(
+                                                      'assets/artist.png',
+                                                    )
+                                                  : const AssetImage(
+                                                      'assets/cover.jpg',
+                                                    ),
+                                        ),
+                                      ),
+                                    ),
+                                    builder: (
+                                      BuildContext context,
+                                      bool isHover,
+                                      Widget? child,
+                                    ) {
+                                      return Card(
+                                        color:
+                                            isHover ? null : Colors.transparent,
+                                        elevation: 0,
+                                        margin: EdgeInsets.zero,
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            10.0,
+                                          ),
+                                        ),
+                                        clipBehavior: Clip.antiAlias,
+                                        child: Column(
+                                          children: [
+                                            Stack(
+                                              children: [
+                                                SizedBox.square(
+                                                  dimension: boxSize - 30,
+                                                  child: child,
+                                                ),
+                                                if (isHover &&
+                                                    (item['type'] == 'song' ||
+                                                        item['type'] ==
+                                                            'radio_station'))
+                                                  Positioned.fill(
+                                                    child: Container(
+                                                      margin:
+                                                          const EdgeInsets.all(
+                                                        4.0,
+                                                      ),
+                                                      decoration: BoxDecoration(
+                                                        color: Colors.black54,
+                                                        borderRadius:
+                                                            BorderRadius
+                                                                .circular(
+                                                          item['type'] ==
+                                                                  'radio_station'
+                                                              ? 1000.0
+                                                              : 10.0,
+                                                        ),
+                                                      ),
+                                                      child: Center(
+                                                        child: DecoratedBox(
+                                                          decoration:
+                                                              BoxDecoration(
+                                                            color:
+                                                                Colors.black87,
+                                                            borderRadius:
+                                                                BorderRadius
+                                                                    .circular(
+                                                              1000.0,
+                                                            ),
+                                                          ),
+                                                          child: Icon(
+                                                            Icons
+                                                                .play_arrow_rounded,
+                                                            size: 50.0,
+                                                            color: Colors.white,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                if (item['type'] ==
+                                                        'radio_station' &&
+                                                    (!kIsWeb && (Platform.isAndroid ||
+                                                        Platform.isIOS) ||
+                                                        isHover))
+                                                  Align(
+                                                    alignment:
+                                                        Alignment.topRight,
+                                                    child: IconButton(
+                                                      icon: likedRadio
+                                                              .contains(item)
+                                                          ? Icon(
+                                                              Icons
+                                                                  .favorite_rounded,
+                                                              color: Colors.red,
+                                                            )
+                                                          : Icon(
+                                                              Icons
+                                                                  .favorite_border_rounded,
+                                                            ),
+                                                      tooltip: likedRadio
+                                                              .contains(item)
+                                                          ? AppLocalizations.of(
+                                                              context,
+                                                            )!
+                                                              .unlike
+                                                          : AppLocalizations.of(
+                                                              context,
+                                                            )!
+                                                              .like,
+                                                      onPressed: () {
+                                                        likedRadio
+                                                                .contains(item)
+                                                            ? likedRadio
+                                                                .remove(item)
+                                                            : likedRadio
+                                                                .add(item);
+                                                        Hive.box('settings')
+                                                            .put(
+                                                          'likedRadio',
+                                                          likedRadio,
+                                                        );
+                                                        setState(() {});
+                                                      },
+                                                    ),
+                                                  ),
+                                                if (item['type'] == 'song' ||
+                                                    item['duration'] != null)
+                                                  Align(
+                                                    alignment:
+                                                        Alignment.topRight,
+                                                    child: Row(
+                                                      mainAxisSize:
+                                                          MainAxisSize.min,
+                                                      children: [
+                                                        if (isHover)
+                                                          LikeButton(
+                                                            mediaItem: null,
+                                                            data: item,
+                                                          ),
+                                                        SongTileTrailingMenu(
+                                                          data: item,
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                              ],
+                                            ),
+                                            Padding(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 10.0,
+                                              ),
+                                              child: Column(
+                                                children: [
+                                                  Text(
+                                                    item['title']
+                                                            ?.toString()
+                                                            .unescape() ??
+                                                        '',
+                                                    textAlign: TextAlign.center,
+                                                    softWrap: false,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: const TextStyle(
+                                                      color: Colors.white,
+                                                      fontWeight:
+                                                          FontWeight.w500,
+                                                    ),
+                                                  ),
+                                                  if (subTitle != '')
+                                                    Text(
+                                                      subTitle,
+                                                      textAlign:
+                                                          TextAlign.center,
+                                                      softWrap: false,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: TextStyle(
+                                                        fontSize: 11,
+                                                        color: Colors.white70,
+                                                      ),
+                                                    )
+                                                ],
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+                    );
+            },
+          );
+  }
+}
