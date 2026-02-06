@@ -15,6 +15,8 @@ import 'package:soul/Screens/Player/audioplayer.dart';
 import 'package:soul/Screens/Search/albums.dart';
 import 'package:soul/Screens/Search/artists.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:soul/Helpers/web_helper.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:soul/generated/app_localizations.dart';
@@ -553,7 +555,15 @@ class _SearchPageState extends State<SearchPage> {
                                                 leading: ClipRRect(
                                                   borderRadius: BorderRadius.circular(6),
                                                   child: CachedNetworkImage(
-                                                    imageUrl: item['image'].toString().replaceAll('http:', 'https:'),
+                                                    imageUrl: kIsWeb
+                                                        ? WebHelper.getProxiedUri(Uri.parse(
+                                                            item['image']
+                                                                .toString()
+                                                                .replaceAll('http:', 'https:'),
+                                                          )).toString()
+                                                        : item['image']
+                                                            .toString()
+                                                            .replaceAll('http:', 'https:'),
                                                     width: 48,
                                                     height: 48,
                                                     fit: BoxFit.cover,
@@ -623,7 +633,15 @@ class _SearchPageState extends State<SearchPage> {
                                                         ClipRRect(
                                                           borderRadius: BorderRadius.circular(isArtist ? 60 : 8),
                                                           child: CachedNetworkImage(
-                                                            imageUrl: item['image'].toString().replaceAll('http:', 'https:'),
+                                                            imageUrl: kIsWeb
+                                                                ? WebHelper.getProxiedUri(Uri.parse(
+                                                                    item['image']
+                                                                        .toString()
+                                                                        .replaceAll('http:', 'https:'),
+                                                                  )).toString()
+                                                                : item['image']
+                                                                    .toString()
+                                                                    .replaceAll('http:', 'https:'),
                                                             width: 120,
                                                             height: 120,
                                                             fit: BoxFit.cover,
@@ -843,7 +861,11 @@ class _SearchPageState extends State<SearchPage> {
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(isArtist ? 22 : 4),
                 child: CachedNetworkImage(
-                  imageUrl: item['image'].toString().replaceAll('http:', 'https:'),
+                  imageUrl: kIsWeb
+                      ? WebHelper.getProxiedUri(Uri.parse(
+                          item['image'].toString().replaceAll('http:', 'https:'),
+                        )).toString()
+                      : item['image'].toString().replaceAll('http:', 'https:'),
                   fit: BoxFit.cover,
                   placeholder: (context, url) => Container(color: Colors.white10),
                   errorWidget: (context, url, error) => const Icon(CupertinoIcons.music_note, size: 20),

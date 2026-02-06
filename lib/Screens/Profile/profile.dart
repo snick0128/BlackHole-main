@@ -128,14 +128,14 @@ class ProfilePage extends StatelessWidget {
                  onPressed: () {
                     final Uri emailLaunchUri = Uri(
                       scheme: 'mailto',
-                      path: 'contact@soulapp.com',
+                      path: 'snick0128@gmail.com',
                       queryParameters: {
                         'subject': 'Regarding Soul Application'
                       }
                     );
                     launchUrl(emailLaunchUri);
                  },
-                 child: const Text("Contact Developer", style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                 child: const Text("Contact Us", style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
                ),
              ),
            ],

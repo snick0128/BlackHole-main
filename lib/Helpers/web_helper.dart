@@ -11,9 +11,13 @@ class WebHelper {
     if (kIsWeb) {
       final urlString = uri.toString();
       
-      // Use a unified query-parameter approach for ALL external URLs (Saavn, YouTube, Images, etc.)
-      // This is the most robust way to handle CORS proxying on the web.
-      return Uri.parse('$saavnProxy/?${Uri.encodeComponent(urlString)}');
+      // Use a unified query-parameter approach for ALL external URLs
+      // Removing any trailing slash from saavnProxy to avoid double slashes
+      final cleanProxy = saavnProxy.endsWith('/') 
+          ? saavnProxy.substring(0, saavnProxy.length - 1) 
+          : saavnProxy;
+          
+      return Uri.parse('$cleanProxy/?${Uri.encodeComponent(urlString)}');
     }
     return uri;
   }

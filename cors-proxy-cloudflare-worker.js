@@ -8,15 +8,32 @@ addEventListener('fetch', event => {
 async function handleRequest(request) {
     const url = new URL(request.url)
 
-    // Extract target URL from query parameter
+    // Extract target URL from query parameter or path
     // Format: https://worker.workers.dev/?https://target-url.com
-    let targetUrl = url.href.replace(url.origin + '/?', '')
+    let targetUrl = ''
+
+    const urlString = request.url
+    if (urlString.includes('/?')) {
+        targetUrl = urlString.substring(urlString.indexOf('/?') + 2)
+    } else if (url.search && url.search.length > 1) {
+        targetUrl = url.search.substring(1)
+    } else {
+        const path = url.pathname.substring(1)
+        if (path.startsWith('http')) {
+            targetUrl = path + url.search
+        }
+    }
 
     // Decode if URL-encoded
-    try {
-        targetUrl = decodeURIComponent(targetUrl)
-    } catch (e) {
-        // Use original if decode fails
+    if (targetUrl) {
+        try {
+            // Only decode if it looks encoded (contains % or doesn't start with http)
+            if (targetUrl.includes('%') || !targetUrl.startsWith('http')) {
+                targetUrl = decodeURIComponent(targetUrl)
+            }
+        } catch (e) {
+            // Use original if decode fails
+        }
     }
 
     // Validate target URL

@@ -63,6 +63,7 @@ class MediaItemConverter {
         'album_id': song['album_id'],
         'subtitle': song['subtitle'],
         'perma_url': song['perma_url'],
+        'type': song['type'],
         'addedByAutoplay': addedByAutoplay,
         'autoplay': autoplay,
       },

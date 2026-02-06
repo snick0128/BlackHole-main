@@ -3,6 +3,8 @@ import 'package:soul/CustomWidgets/on_hover.dart';
 import 'package:soul/CustomWidgets/song_tile_trailing_menu.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:soul/Helpers/web_helper.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 
 class HorizontalAlbumsList extends StatelessWidget {
   final List songsList;
@@ -91,11 +93,19 @@ class HorizontalAlbumsList extends StatelessWidget {
                           fit: BoxFit.cover,
                           image: AssetImage('assets/cover.jpg'),
                         ),
-                        imageUrl: item['image']
-                            .toString()
-                            .replaceAll('http:', 'https:')
-                            .replaceAll('50x50', '500x500')
-                            .replaceAll('150x150', '500x500'),
+                        imageUrl: kIsWeb
+                            ? WebHelper.getProxiedUri(Uri.parse(
+                                item['image']
+                                    .toString()
+                                    .replaceAll('http:', 'https:')
+                                    .replaceAll('50x50', '500x500')
+                                    .replaceAll('150x150', '500x500'),
+                              )).toString()
+                            : item['image']
+                                .toString()
+                                .replaceAll('http:', 'https:')
+                                .replaceAll('50x50', '500x500')
+                                .replaceAll('150x150', '500x500'),
                         placeholder: (context, url) => Image(
                           fit: BoxFit.cover,
                           image: (item['type'] == 'playlist' ||
@@ -141,11 +151,19 @@ class HorizontalAlbumsList extends StatelessWidget {
                       fit: BoxFit.cover,
                       image: AssetImage('assets/cover.jpg'),
                     ),
-                    imageUrl: item['image']
-                        .toString()
-                        .replaceAll('http:', 'https:')
-                        .replaceAll('50x50', '500x500')
-                        .replaceAll('150x150', '500x500'),
+                    imageUrl: kIsWeb
+                        ? WebHelper.getProxiedUri(Uri.parse(
+                            item['image']
+                                .toString()
+                                .replaceAll('http:', 'https:')
+                                .replaceAll('50x50', '500x500')
+                                .replaceAll('150x150', '500x500'),
+                          )).toString()
+                        : item['image']
+                            .toString()
+                            .replaceAll('http:', 'https:')
+                            .replaceAll('50x50', '500x500')
+                            .replaceAll('150x150', '500x500'),
                     placeholder: (context, url) => Image(
                       fit: BoxFit.cover,
                       image: (item['type'] == 'playlist' ||

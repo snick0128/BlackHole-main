@@ -16,12 +16,17 @@ bool isStandaloneMode() {
   }
 }
 
-void initA2HSListener() {
+void initA2HSListener({Function? onInstalled}) {
   html.window.addEventListener('beforeinstallprompt', (event) {
     // Prevent the mini-infobar from appearing on mobile
     event.preventDefault();
     // Stash the event so it can be triggered later.
     _deferredPrompt = event;
+  });
+
+  html.window.addEventListener('appinstalled', (event) {
+    _deferredPrompt = null;
+    if (onInstalled != null) onInstalled();
   });
 }
 
@@ -41,4 +46,8 @@ Future<void> triggerAppInstallation() async {
     // Fallback or instructions for browsers that don't support programmatic prompt (iOS)
     // We can handle icons/instructions in the UI sheet
   }
+}
+bool isIOSWeb() {
+  final String ua = html.window.navigator.userAgent;
+  return ua.contains('iPhone') || ua.contains('iPad');
 }

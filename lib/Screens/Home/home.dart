@@ -53,8 +53,19 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   bool isPopupPresented = false;
 
+  final GlobalKey<SaavnHomePageState> saavnHomeKey = GlobalKey<SaavnHomePageState>();
   final ScrollController _scrollController = ScrollController();
   final PageController _pageController = PageController();
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    super.didChangeAppLifecycleState(state);
+    if (state == AppLifecycleState.resumed) {
+      if (_selectedIndex.value == 0) {
+        saavnHomeKey.currentState?.getHomePageData();
+      }
+    }
+  }
 
   void callback() {
     setState(() {});
@@ -110,10 +121,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             (DateTime.now().millisecondsSinceEpoch - dismissTime > 7 * 24 * 60 * 60 * 1000);
 
         if (!installed && (!dismissed || shouldReshow) && !isStandaloneMode()) {
-            _a2hsShownInSession = true;
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (mounted) A2HSSheet.show(context);
-            });
+            if (hasDeferredPrompt || (isIOSWeb() && !installed)) {
+              _a2hsShownInSession = true;
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) A2HSSheet.show(context);
+              });
+            }
         }
       });
     }
@@ -241,6 +254,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                     surfaceTintColor: Colors.transparent,
                                     forceMaterialTransparency: true,
                                     pinned: true,
+                                    automaticallyImplyLeading: false,
                                     leading: null,
                                     title: const Text(
                                       'Soul',
@@ -312,13 +326,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                                     horizontal: 10,
                                                   ),
                                                   children: [
-                                                    _moodChip('🎧 For You'),
-                                                    _moodChip('😎 Chill'),
-                                                    _moodChip('💻 Focus'),
-                                                    _moodChip('😴 Sleep'),
-                                                    _moodChip('💔 Sad'),
-                                                    _moodChip('🔥 Workout'),
-                                                    _moodChip('🎉 Party'),
+                                                    _moodChip('For You'),
+                                                    _moodChip('Chill'),
+                                                    _moodChip('Focus'),
+                                                    _moodChip('Sleep'),
+                                                    _moodChip('Sad'),
+                                                    _moodChip('Workout'),
+                                                    _moodChip('Party'),
                                                   ],
                                                 ),
                                               );
@@ -331,7 +345,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                   ),
                                 ];
                               },
-                              body: SaavnHomePage(),
+                              body: SaavnHomePage(key: saavnHomeKey),
                             ),
                             SearchPage(
                               query: '',
@@ -356,28 +370,31 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 valueListenable: _selectedIndex,
                 builder:
                     (BuildContext context, int indexValue, Widget? child) {
-                  return FloatingBottomBar(
-                    currentIndex: indexValue,
-                    onTap: (index) {
-                      _onItemTapped(index);
-                    },
-                    items: [
-                      FloatingBottomBarItem(
-                        icon: Icons.home_rounded,
-                        inactiveIcon: Icons.home_outlined,
-                        title: AppLocalizations.of(context)!.home,
-                      ),
-                      FloatingBottomBarItem(
-                        icon: Icons.search_rounded,
-                        inactiveIcon: Icons.search_outlined,
-                        title: AppLocalizations.of(context)!.search,
-                      ),
-                      FloatingBottomBarItem(
-                        icon: Icons.bookmark_rounded,
-                        inactiveIcon: Icons.bookmark_outline_rounded,
-                        title: AppLocalizations.of(context)!.library,
-                      ),
-                    ],
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: FloatingBottomBar(
+                      currentIndex: indexValue,
+                      onTap: (index) {
+                        _onItemTapped(index);
+                      },
+                      items: [
+                        FloatingBottomBarItem(
+                          icon: Icons.home_rounded,
+                          inactiveIcon: Icons.home_outlined,
+                          title: AppLocalizations.of(context)!.home,
+                        ),
+                        FloatingBottomBarItem(
+                          icon: Icons.search_rounded,
+                          inactiveIcon: Icons.search_outlined,
+                          title: AppLocalizations.of(context)!.search,
+                        ),
+                        FloatingBottomBarItem(
+                          icon: Icons.bookmark_rounded,
+                          inactiveIcon: Icons.bookmark_outline_rounded,
+                          title: AppLocalizations.of(context)!.library,
+                        ),
+                      ],
+                    ),
                   );
                 },
               ),
@@ -428,7 +445,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               },
               selectedColor: accentGreen.withOpacity(0.15),
               backgroundColor: Colors.transparent,
-              shape: StadiumBorder(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
                 side: BorderSide(
                   color: isActive ? accentGreen : Colors.white.withOpacity(0.2),
                   width: 1.2,

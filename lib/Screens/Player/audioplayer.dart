@@ -41,6 +41,10 @@ import 'package:sliding_up_panel/sliding_up_panel.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:soul/APIs/api.dart';
 import 'package:soul/Helpers/web_helper.dart';
+import 'package:soul/Services/audio_handler_types.dart';
+export 'package:soul/Services/audio_handler_types.dart';
+import 'package:soul/Helpers/lyric_parser.dart';
+import 'package:soul/Screens/Player/synced_lyrics.dart';
 
 class PlayScreen extends StatefulWidget {
   final List songsList;
@@ -87,6 +91,7 @@ class _PlayScreenState extends State<PlayScreen> {
   final ValueNotifier<List<Color?>?> gradientColor =
       ValueNotifier<List<Color?>?>(GetIt.I<MyTheme>().playGradientColor);
   final PanelController _panelController = PanelController();
+  final ValueNotifier<String> activePanel = ValueNotifier<String>('none');
   late AudioPlayerHandler audioHandler;
   GlobalKey<FlipCardState> cardKey = GlobalKey<FlipCardState>();
 
@@ -102,6 +107,35 @@ class _PlayScreenState extends State<PlayScreen> {
 
   Future<void> main() async {
     await Hive.openBox('Favorite Songs');
+  }
+
+  void _togglePanel(String panel) {
+    if (activePanel.value == panel) {
+      if (panel == 'queue') {
+        _panelController.close();
+      } else {
+        Navigator.pop(context);
+      }
+      activePanel.value = 'none';
+      return;
+    }
+
+    // Close existing
+    if (activePanel.value == 'queue') {
+      _panelController.close();
+    } else if (activePanel.value != 'none') {
+      Navigator.pop(context);
+    }
+
+    activePanel.value = panel;
+
+    if (panel == 'queue') {
+      _panelController.open();
+    } else if (panel == 'lyrics') {
+      _showLyricsBottomSheet();
+    } else if (panel == 'related') {
+      _showRelatedBottomSheet();
+    }
   }
 
   @override
@@ -643,86 +677,121 @@ class _PlayScreenState extends State<PlayScreen> {
                     )
                   ],
                 ),
-                body: SlidingUpPanel(
-                  controller: _panelController,
-                  minHeight: 0,
-                  maxHeight: MediaQuery.of(context).size.height * 0.7,
-                  borderRadius:
-                      const BorderRadius.vertical(top: Radius.circular(25.0)),
-                  color: Colors.grey[900]!,
-                  backdropEnabled: true,
-                  backdropColor: Colors.black,
-                  backdropOpacity: 0.5,
-                  panel: NowPlayingStream(
-                    audioHandler: audioHandler,
-                    head: true,
-                  ),
-                  body: LayoutBuilder(
-                    builder: (
-                      BuildContext context,
-                      BoxConstraints constraints,
-                    ) {
-                      if (constraints.maxWidth > constraints.maxHeight) {
-                        return Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                          children: [
-                            // Artwork
-                            ArtWorkWidget(
+                body: Stack(
+                  children: [
+                    SlidingUpPanel(
+                      controller: _panelController,
+                      minHeight: 0,
+                      maxHeight: MediaQuery.of(context).size.height * 0.7,
+                      onPanelClosed: () {
+                        if (activePanel.value == 'queue') {
+                          activePanel.value = 'none';
+                        }
+                      },
+                      borderRadius:
+                          const BorderRadius.vertical(top: Radius.circular(25.0)),
+                      color: Colors.grey[900]!,
+                      backdropEnabled: true,
+                      backdropColor: Colors.black,
+                      backdropOpacity: 0.5,
+                      header: SizedBox(
+                        width: MediaQuery.of(context).size.width,
+                        height: 30,
+                        child: Center(
+                          child: Container(
+                            width: 40,
+                            height: 4,
+                            margin: const EdgeInsets.only(top: 10),
+                            decoration: BoxDecoration(
+                              color: Colors.white24,
+                              borderRadius: BorderRadius.circular(2),
+                            ),
+                          ),
+                        ),
+                      ),
+                      panel: NowPlayingStream(
+                        audioHandler: audioHandler,
+                        head: true,
+                        isReadOnly: true,
+                      ),
+                      body: LayoutBuilder(
+                        builder: (
+                          BuildContext context,
+                          BoxConstraints constraints,
+                        ) {
+                          if (constraints.maxWidth > constraints.maxHeight) {
+                            return Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                              children: [
+                                // Artwork
+                                ArtWorkWidget(
+                                  cardKey: cardKey,
+                                  mediaItem: mediaItem,
+                                  width: min(
+                                    constraints.maxHeight / 0.9,
+                                    constraints.maxWidth / 1.8,
+                                  ),
+                                  audioHandler: audioHandler,
+                                  offline: offline,
+                                  getLyricsOnline: getLyricsOnline,
+                                ),
+
+                                // title and controls
+                                SizedBox(
+                                  width: constraints.maxWidth / 2,
+                                  child: NameNControls(
+                                    mediaItem: mediaItem,
+                                    offline: offline,
+                                    width: constraints.maxWidth / 2,
+                                    panelController: _panelController,
+                                    audioHandler: audioHandler,
+                                    activePanel: activePanel,
+                                    onTogglePanel: (panel) => _togglePanel(panel),
+                                  ),
+                                ),
+                              ],
+                            );
+                          }
+                          return NameNControls(
+                            mediaItem: mediaItem,
+                            offline: offline,
+                            width: constraints.maxWidth,
+                            panelController: _panelController,
+                            audioHandler: audioHandler,
+                            activePanel: activePanel,
+                            onTogglePanel: (panel) => _togglePanel(panel),
+                            artwork: ArtWorkWidget(
                               cardKey: cardKey,
                               mediaItem: mediaItem,
-                              width: min(
-                                constraints.maxHeight / 0.9,
-                                constraints.maxWidth / 1.8,
-                              ),
+                              width: constraints.maxWidth * 0.82,
                               audioHandler: audioHandler,
                               offline: offline,
                               getLyricsOnline: getLyricsOnline,
                             ),
+                          );
+                        },
+                      ),
+                    ),
 
-                            // title and controls
-                            NameNControls(
-                              mediaItem: mediaItem,
-                              offline: offline,
-                              width: constraints.maxWidth / 2,
-                              panelController: _panelController,
-                              audioHandler: audioHandler,
-                              onLyricsTap: () => _showLyricsBottomSheet(),
-                              onRelatedTap: () => _showRelatedBottomSheet(),
+                    // Fixed Bottom Action Bar
+                    Positioned(
+                      bottom: 0,
+                      left: 0,
+                      right: 0,
+                      child: ValueListenableBuilder<String>(
+                        valueListenable: activePanel,
+                        builder: (context, panel, _) {
+                          return Visibility(
+                            visible: panel == 'none',
+                            child: NowPlayingBottomTabs(
+                              activePanel: activePanel,
+                              onTogglePanel: (panel) => _togglePanel(panel),
                             ),
-                          ],
-                        );
-                      }
-                      return Column(
-                        children: [
-                          const SizedBox(height: 12),
-                          // Artwork
-                          ArtWorkWidget(
-                            cardKey: cardKey,
-                            mediaItem: mediaItem,
-                            width: constraints.maxWidth * 0.82,
-                            audioHandler: audioHandler,
-                            offline: offline,
-                            getLyricsOnline: getLyricsOnline,
-                          ),
-
-                          const SizedBox(height: 12),
-
-                          // title and controls
-                          Expanded(
-                            child: NameNControls(
-                              mediaItem: mediaItem,
-                              offline: offline,
-                              width: constraints.maxWidth,
-                              panelController: _panelController,
-                              audioHandler: audioHandler,
-                              onLyricsTap: () => _showLyricsBottomSheet(),
-                              onRelatedTap: () => _showRelatedBottomSheet(),
-                            ),
-                          ),
-                        ],
-                      );
-                    },
-                  ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
                 ),
                 // }
               ),
@@ -965,11 +1034,12 @@ class _PlayScreenState extends State<PlayScreen> {
             ),
             const SizedBox(height: 20),
             Text(
-              "Lyrics",
-              style: TextStyle(
+              "Lyrics".toUpperCase(),
+              style: const TextStyle(
                 color: Colors.white,
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
+                fontSize: 14,
+                letterSpacing: 1.5,
+                fontWeight: FontWeight.w900,
               ),
             ),
             const SizedBox(height: 20),
@@ -996,6 +1066,15 @@ class _PlayScreenState extends State<PlayScreen> {
                       ),
                     );
                   }
+
+                  final List<LyricLine> syncedLyrics = LyricParser.parse(lyrics);
+                  if (syncedLyrics.isNotEmpty) {
+                    return SyncedLyricsView(
+                      lyrics: syncedLyrics,
+                      audioHandler: audioHandler,
+                    );
+                  }
+
                   return SingleChildScrollView(
                     physics: const BouncingScrollPhysics(),
                     padding: const EdgeInsets.symmetric(horizontal: 25, vertical: 10),
@@ -1016,7 +1095,11 @@ class _PlayScreenState extends State<PlayScreen> {
           ],
         ),
       ),
-    );
+    ).then((_) {
+      if (activePanel.value == 'lyrics') {
+        activePanel.value = 'none';
+      }
+    });
   }
 
   void _showRelatedBottomSheet() async {
@@ -1043,18 +1126,23 @@ class _PlayScreenState extends State<PlayScreen> {
               ),
             ),
             const SizedBox(height: 20),
-            const Text(
-              "Related",
-              style: TextStyle(
+            Text(
+              "Related".toUpperCase(),
+              style: const TextStyle(
                 color: Colors.white,
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
+                fontSize: 14,
+                letterSpacing: 1.5,
+                fontWeight: FontWeight.w900,
               ),
             ),
             const SizedBox(height: 20),
             Expanded(
               child: FutureBuilder<List>(
-                future: SaavnAPI().getReco(mediaItem.id),
+                future: SaavnAPI().getReco(mediaItem.id).then((songs) {
+                  final List shuffled = List.from(songs);
+                  shuffled.shuffle();
+                  return shuffled;
+                }),
                 builder: (context, snapshot) {
                   if (snapshot.connectionState == ConnectionState.waiting) {
                     return const Center(child: CircularProgressIndicator());
@@ -1115,20 +1203,12 @@ class _PlayScreenState extends State<PlayScreen> {
                         ),
                         onTap: () {
                           Navigator.pop(context);
-                          Navigator.push(
-                            context,
-                            PageRouteBuilder(
-                              opaque: false,
-                              pageBuilder: (_, __, ___) => PlayScreen(
-                                songsList: relatedSongs,
-                                index: index,
-                                offline: false,
-                                fromDownloads: false,
-                                fromMiniplayer: false,
-                                recommend: true,
-                              ),
-                            ),
-                          );
+                          final List<MediaItem> mediaItems = relatedSongs
+                              .map((e) => MediaItemConverter.mapToMediaItem(e as Map))
+                              .toList();
+                          audioHandler.updateQueue(mediaItems);
+                          audioHandler.skipToQueueItem(index);
+                          audioHandler.play();
                         },
                       );
                     },
@@ -1140,7 +1220,11 @@ class _PlayScreenState extends State<PlayScreen> {
           ],
         ),
       ),
-    );
+    ).then((_) {
+      if (activePanel.value == 'related') {
+        activePanel.value = 'none';
+      }
+    });
   }
 }
 
@@ -1159,31 +1243,7 @@ class PositionData {
   PositionData(this.position, this.bufferedPosition, this.duration);
 }
 
-class QueueState {
-  static const QueueState empty =
-      QueueState([], 0, [], AudioServiceRepeatMode.none);
 
-  final List<MediaItem> queue;
-  final int? queueIndex;
-  final List<int>? shuffleIndices;
-  final AudioServiceRepeatMode repeatMode;
-
-  const QueueState(
-    this.queue,
-    this.queueIndex,
-    this.shuffleIndices,
-    this.repeatMode,
-  );
-
-  bool get hasPrevious =>
-      repeatMode != AudioServiceRepeatMode.none || (queueIndex ?? 0) > 0;
-  bool get hasNext =>
-      repeatMode != AudioServiceRepeatMode.none ||
-      (queueIndex ?? 0) + 1 < queue.length;
-
-  List<int> get indices =>
-      shuffleIndices ?? List.generate(queue.length, (i) => i);
-}
 
 class ControlButtons extends StatelessWidget {
   final AudioPlayerHandler audioHandler;
@@ -1366,25 +1426,21 @@ class ControlButtons extends StatelessWidget {
   }
 }
 
-abstract class AudioPlayerHandler implements AudioHandler {
-  Stream<QueueState> get queueState;
-  Future<void> moveQueueItem(int currentIndex, int newIndex);
-  ValueStream<double> get volume;
-  Future<void> setVolume(double volume);
-  ValueStream<double> get speed;
-}
+
 
 class NowPlayingStream extends StatelessWidget {
   final AudioPlayerHandler audioHandler;
   final ScrollController? scrollController;
   final bool head;
   final double headHeight;
+  final bool isReadOnly;
 
   const NowPlayingStream({
     required this.audioHandler,
     this.scrollController,
     this.head = false,
     this.headHeight = 50,
+    this.isReadOnly = false,
   });
 
   @override
@@ -1394,6 +1450,19 @@ class NowPlayingStream extends StatelessWidget {
       builder: (context, snapshot) {
         final queueState = snapshot.data ?? QueueState.empty;
         final queue = queueState.queue;
+
+        if (isReadOnly) {
+          final upNextQueue = queue.sublist(queueState.queueIndex ?? 0);
+          return ListView.builder(
+            controller: scrollController,
+            physics: const BouncingScrollPhysics(),
+            padding: const EdgeInsets.only(bottom: 10),
+            itemCount: upNextQueue.length,
+            itemBuilder: (context, index) {
+              return _buildListTile(context, upNextQueue[index], index == 0, true);
+            },
+          );
+        }
 
         return ReorderableListView.builder(
           header: SizedBox(
@@ -1419,188 +1488,153 @@ class NowPlayingStream extends StatelessWidget {
               onDismissed: (dir) {
                 audioHandler.removeQueueItemAt(index);
               },
-              child: ListTileTheme(
-                selectedColor: Theme.of(context).colorScheme.secondary,
-                child: ListTile(
-                  contentPadding:
-                      const EdgeInsets.only(left: 16.0, right: 10.0),
-                  selected: index == queueState.queueIndex,
-                  trailing: index == queueState.queueIndex
-                      ? IconButton(
-                          icon: Icon(
-                            Icons.bar_chart_rounded,
-                          ),
-                          tooltip: AppLocalizations.of(context)!.playing,
-                          onPressed: () {},
-                        )
-                      : queue[index]
-                              .extras!['url']
-                              .toString()
-                              .startsWith('http')
-                          ? Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                LikeButton(
-                                  mediaItem: queue[index],
-                                ),
-                                DownloadButton(
-                                  icon: 'download',
-                                  size: 25.0,
-                                  data: {
-                                    'id': queue[index].id,
-                                    'artist': queue[index].artist.toString(),
-                                    'album': queue[index].album.toString(),
-                                    'image': queue[index].artUri.toString(),
-                                    'duration': queue[index]
-                                        .duration!
-                                        .inSeconds
-                                        .toString(),
-                                    'title': queue[index].title,
-                                    'url':
-                                        queue[index].extras?['url'].toString(),
-                                    'year':
-                                        queue[index].extras?['year'].toString(),
-                                    'language': queue[index]
-                                        .extras?['language']
-                                        .toString(),
-                                    'genre': queue[index].genre?.toString(),
-                                    '320kbps': queue[index].extras?['320kbps'],
-                                    'has_lyrics':
-                                        queue[index].extras?['has_lyrics'],
-                                    'release_date':
-                                        queue[index].extras?['release_date'],
-                                    'album_id':
-                                        queue[index].extras?['album_id'],
-                                    'subtitle':
-                                        queue[index].extras?['subtitle'],
-                                    'perma_url':
-                                        queue[index].extras?['perma_url'],
-                                  },
-                                )
-                              ],
-                            )
-                          : const SizedBox(),
-                  leading: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      if (queue[index].extras?['addedByAutoplay'] as bool? ??
-                          false)
-                        Column(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                RotatedBox(
-                                  quarterTurns: 3,
-                                  child: Text(
-                                    AppLocalizations.of(context)!.addedBy,
-                                    textAlign: TextAlign.start,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 5.0,
-                                    ),
-                                  ),
-                                ),
-                                RotatedBox(
-                                  quarterTurns: 3,
-                                  child: Text(
-                                    AppLocalizations.of(context)!.autoplay,
-                                    textAlign: TextAlign.start,
-                                    style: TextStyle(
-                                      fontSize: 8.0,
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .secondary,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(
-                              height: 5.0,
-                            ),
-                          ],
-                        ),
-                      Card(
-                        elevation: 5,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(7.0),
-                        ),
-                        clipBehavior: Clip.antiAlias,
-                        child: (queue[index].artUri == null)
-                            ? const SizedBox.square(
-                                dimension: 50,
-                                child: Image(
-                                  image: AssetImage('assets/cover.jpg'),
-                                ),
-                              )
-                            : SizedBox.square(
-                                dimension: 50,
-                                child: queue[index]
-                                        .artUri
-                                        .toString()
-                                        .startsWith('file:')
-                                      ? Image(
-                                          fit: BoxFit.cover,
-                                          image: !kIsWeb
-                                            ? FileImage(File(queue[index].artUri!.toFilePath()) as dynamic)
-                                            : const AssetImage('assets/cover.jpg') as ImageProvider,
-                                        )
-                                    : CachedNetworkImage(
-                                        fit: BoxFit.cover,
-                                        errorWidget:
-                                            (BuildContext context, _, __) =>
-                                                const Image(
-                                          fit: BoxFit.cover,
-                                          image: AssetImage(
-                                            'assets/cover.jpg',
-                                          ),
-                                        ),
-                                        placeholder:
-                                            (BuildContext context, _) =>
-                                                const Image(
-                                          fit: BoxFit.cover,
-                                          image: AssetImage(
-                                            'assets/cover.jpg',
-                                          ),
-                                        ),
-                                        imageUrl: kIsWeb
-                                            ? WebHelper.getProxiedUri(
-                                                    queue[index].artUri!)
-                                                .toString()
-                                            : queue[index].artUri.toString(),
-                                      ),
-                              ),
-                        ),
-                    ],
-                  ),
-                  title: Text(
-                    queue[index].title,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: index == queueState.queueIndex
-                          ? FontWeight.w600
-                          : FontWeight.normal,
-                    ),
-                  ),
-                  subtitle: Text(
-                    style: TextStyle(color: Colors.white70),
-                    queue[index].artist!,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  onTap: () {
-                    audioHandler.skipToQueueItem(index);
-                  },
-                ),
-              ),
+              child: _buildListTile(context, queue[index], index == queueState.queueIndex, false, index: index),
             );
           },
         );
       },
+    );
+  }
+
+  Widget _buildListTile(BuildContext context, MediaItem item, bool isSelected, bool isUpNext, {int? index}) {
+    return ListTileTheme(
+      selectedColor: Theme.of(context).colorScheme.secondary,
+      child: ListTile(
+        key: ValueKey(item.id),
+        contentPadding: const EdgeInsets.only(left: 16.0, right: 10.0),
+        selected: isSelected,
+        trailing: isSelected
+            ? IconButton(
+                icon: const Icon(Icons.bar_chart_rounded),
+                tooltip: AppLocalizations.of(context)!.playing,
+                onPressed: () {},
+              )
+            : item.extras!['url'].toString().startsWith('http')
+                ? Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      LikeButton(mediaItem: item),
+                      DownloadButton(
+                        icon: 'download',
+                        size: 25.0,
+                        data: {
+                          'id': item.id,
+                          'artist': item.artist.toString(),
+                          'album': item.album.toString(),
+                          'image': item.artUri.toString(),
+                          'duration': item.duration!.inSeconds.toString(),
+                          'title': item.title,
+                          'url': item.extras?['url'].toString(),
+                          'year': item.extras?['year'].toString(),
+                          'language': item.extras?['language'].toString(),
+                          'genre': item.genre?.toString(),
+                          '320kbps': item.extras?['320kbps'],
+                          'has_lyrics': item.extras?['has_lyrics'],
+                          'release_date': item.extras?['release_date'],
+                          'album_id': item.extras?['album_id'],
+                          'subtitle': item.extras?['subtitle'],
+                          'perma_url': item.extras?['perma_url'],
+                        },
+                      )
+                    ],
+                  )
+                : const SizedBox(),
+        leading: Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            if (item.extras?['addedByAutoplay'] as bool? ?? false)
+              Column(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      RotatedBox(
+                        quarterTurns: 3,
+                        child: Text(
+                          AppLocalizations.of(context)!.addedBy,
+                          textAlign: TextAlign.start,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 5.0,
+                          ),
+                        ),
+                      ),
+                      RotatedBox(
+                        quarterTurns: 3,
+                        child: Text(
+                          AppLocalizations.of(context)!.autoplay,
+                          textAlign: TextAlign.start,
+                          style: TextStyle(
+                            fontSize: 8.0,
+                            color: Theme.of(context).colorScheme.secondary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 5.0),
+                ],
+              ),
+            Card(
+              elevation: 5,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(7.0),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: (item.artUri == null)
+                  ? const SizedBox.square(
+                      dimension: 50,
+                      child: Image(image: AssetImage('assets/cover.jpg')),
+                    )
+                  : SizedBox.square(
+                      dimension: 50,
+                      child: item.artUri.toString().startsWith('file:')
+                          ? Image(
+                              fit: BoxFit.cover,
+                              image: !kIsWeb
+                                  ? FileImage(File(item.artUri!.toFilePath()) as dynamic)
+                                  : const AssetImage('assets/cover.jpg') as ImageProvider,
+                            )
+                          : CachedNetworkImage(
+                              fit: BoxFit.cover,
+                              errorWidget: (context, _, __) => const Image(
+                                fit: BoxFit.cover,
+                                image: AssetImage('assets/cover.jpg'),
+                              ),
+                              placeholder: (context, _) => const Image(
+                                fit: BoxFit.cover,
+                                image: AssetImage('assets/cover.jpg'),
+                              ),
+                              imageUrl: kIsWeb
+                                  ? WebHelper.getProxiedUri(item.artUri!).toString()
+                                  : item.artUri.toString(),
+                            ),
+                    ),
+            ),
+          ],
+        ),
+        title: Text(
+          item.title,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: Colors.white,
+            fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+          ),
+        ),
+        subtitle: Text(
+          item.artist!,
+          style: const TextStyle(color: Colors.white70),
+          overflow: TextOverflow.ellipsis,
+        ),
+        onTap: isUpNext
+            ? null // View-only in UP NEXT
+            : () {
+                if (index != null) audioHandler.skipToQueueItem(index);
+              },
+      ),
     );
   }
 }
@@ -1997,21 +2031,21 @@ class NameNControls extends StatelessWidget {
   final MediaItem mediaItem;
   final bool offline;
   final double width;
-  // final List<Color?>? gradientColor;
   final PanelController panelController;
   final AudioPlayerHandler audioHandler;
-  final VoidCallback onLyricsTap;
-  final VoidCallback onRelatedTap;
+  final ValueNotifier<String> activePanel;
+  final Function(String) onTogglePanel;
+  final Widget? artwork;
 
   const NameNControls({
     required this.width,
     required this.mediaItem,
-    // required this.gradientColor,
     required this.audioHandler,
     required this.panelController,
-    required this.onLyricsTap,
-    required this.onRelatedTap,
+    required this.activePanel,
+    required this.onTogglePanel,
     this.offline = false,
+    this.artwork,
   });
 
   Stream<Duration> get _bufferedPositionStream => audioHandler.playbackState
@@ -2030,447 +2064,411 @@ class NameNControls extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Exact sizing constants to match reference
-    // Reduced heights to tighten layout
-    final double seekBoxHeight = 48.0; 
-    final double controlBoxHeight = 70.0; 
-    final double bottomTabsHeight = 40.0; 
+    // Exact sizing constants 
+    final double bottomTabsHeight = 60.0; 
 
-    return Column(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          // 1. TOP CONTENT (Title + Pills + Seekbar + Controls)
-          Expanded(
-            child: SingleChildScrollView(
-              physics: const BouncingScrollPhysics(),
+    return SingleChildScrollView(
+      padding: EdgeInsets.only(bottom: bottomTabsHeight + MediaQuery.of(context).padding.bottom + 20),
+      physics: const BouncingScrollPhysics(),
+      child: Column(
+          mainAxisAlignment: MainAxisAlignment.start,
+          children: [
+          if (artwork != null) ...[
+            const SizedBox(height: 12),
+            artwork!,
+            const SizedBox(height: 24),
+          ],
+
+          // Title and Artist
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20.0),
+            child: SizedBox(
+              width: double.infinity,
               child: Column(
-                mainAxisAlignment: MainAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
+                  AnimatedText(
+                    text: mediaItem.title.trim(),
+                    pauseAfterRound: const Duration(seconds: 3),
+                    showFadingOnlyWhenScrolling: false,
+                    fadingEdgeEndFraction: 0.1,
+                    fadingEdgeStartFraction: 0.1,
+                    startAfter: const Duration(seconds: 2),
+                    style: const TextStyle(
+                      fontSize: 26,
+                      fontWeight: FontWeight.w900, 
+                      letterSpacing: 0.1,
+                      color: Colors.white,
+                    ),
+                  ),
+                  const SizedBox(height: 4.0),
+                  AnimatedText(
+                    text: '${mediaItem.artist ?? "Unknown"}',
+                    pauseAfterRound: const Duration(seconds: 3),
+                    showFadingOnlyWhenScrolling: false,
+                    fadingEdgeEndFraction: 0.1,
+                    fadingEdgeStartFraction: 0.1,
+                    startAfter: const Duration(seconds: 2),
+                    style: TextStyle(
+                      fontSize: 16.5,
+                      fontWeight: FontWeight.w500,
+                      color: Colors.white.withOpacity(0.7),
+                      letterSpacing: 0.1,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
 
-                // Title and Artist
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20.0),
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+          // 3. Action Row (Pills)
+          SizedBox(
+            height: 38.0, 
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              physics: const BouncingScrollPhysics(),
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              children: [
+                // Pill 1: Like | Dislike
+                Container(
+                  height: 38.0, 
+                  margin: const EdgeInsets.only(right: 10),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(19.0),
+                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  alignment: Alignment.center,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      LikeButton(
+                        mediaItem: mediaItem,
+                        size: 24.0,
+                      ),
+                      const SizedBox(width: 12),
+                      Container(
+                        width: 1,
+                        height: 18,
+                        color: Colors.white12,
+                      ),
+                      const SizedBox(width: 12),
+                      Icon(
+                        Icons.thumb_down_outlined,
+                        color: Colors.white,
+                        size: 24.0,
+                      ),
+                    ],
+                  ),
+                ),
+
+                // Pill 2: Save
+                InkWell(
+                  borderRadius: BorderRadius.circular(19.0),
+                  onTap: () {
+                    AddToPlaylist().addToPlaylist(context, mediaItem);
+                  },
+                  child: Container(
+                    height: 38.0, 
+                    margin: const EdgeInsets.only(right: 10),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(19.0),
+                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    alignment: Alignment.center,
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        AnimatedText(
-                          text: mediaItem.title.trim(),
-                          pauseAfterRound: const Duration(seconds: 3),
-                          showFadingOnlyWhenScrolling: false,
-                          fadingEdgeEndFraction: 0.1,
-                          fadingEdgeStartFraction: 0.1,
-                          startAfter: const Duration(seconds: 2),
-                          style: const TextStyle(
-                            fontSize: 26,
-                            fontWeight: FontWeight.w900, // Extra Bold
-                            letterSpacing: 0.1,
-                            color: Colors.white,
-                          ),
+                        const Icon(
+                          Icons.playlist_add_rounded,
+                          color: Colors.white,
+                          size: 22.0,
                         ),
-                        const SizedBox(height: 4.0), // Reduced spacing
-                        AnimatedText(
-                          text: '${mediaItem.artist ?? "Unknown"}',
-                          pauseAfterRound: const Duration(seconds: 3),
-                          showFadingOnlyWhenScrolling: false,
-                          fadingEdgeEndFraction: 0.1,
-                          fadingEdgeStartFraction: 0.1,
-                          startAfter: const Duration(seconds: 2),
+                        const SizedBox(width: 6),
+                        const Text(
+                          "Save",
                           style: TextStyle(
-                            fontSize: 16.5,
-                            fontWeight: FontWeight.w500,
-                            color: Colors.white.withOpacity(0.7),
-                            letterSpacing: 0.1,
+                            color: Colors.white,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13,
                           ),
                         ),
                       ],
                     ),
                   ),
                 ),
-                const SizedBox(height: 12),
 
-                // 3. Action Row (Pills)
-                SizedBox(
-                  height: 38.0, // Specs: 38pt
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    physics: const BouncingScrollPhysics(),
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    children: [
-                      // Pill 1: Like | Dislike
-                      Container(
-                        height: 38.0, // Specs: 38pt
-                        margin: const EdgeInsets.only(right: 10),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.1), // Specs: 10%
-                          borderRadius: BorderRadius.circular(19.0), // Specs: 19pt
-                        ),
-                        padding: const EdgeInsets.symmetric(horizontal: 14), // Specs: 14pt
-                        alignment: Alignment.center,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            LikeButton(
-                              mediaItem: mediaItem,
-                              size: 24.0,
-                            ), // Increased Icon
-                            const SizedBox(width: 12),
-                            Container(
-                              width: 1,
-                              height: 18,
-                              color: Colors.white12,
-                            ),
-                            const SizedBox(width: 12),
-                            Icon(
-                              Icons.thumb_down_outlined,
-                              color: Colors.white,
-                              size: 24.0,
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      // Pill 2: Save
-                      InkWell(
+                // Pill 3: Share
+                if (!offline)
+                  InkWell(
+                    borderRadius: BorderRadius.circular(19.0),
+                    onTap: () {
+                      Share.share(
+                        mediaItem.extras!['perma_url'].toString(),
+                      );
+                    },
+                    child: Container(
+                      height: 38.0, 
+                      margin: const EdgeInsets.only(right: 10),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(0.1),
                         borderRadius: BorderRadius.circular(19.0),
-                        onTap: () {
-                          AddToPlaylist().addToPlaylist(context, mediaItem);
-                        },
-                        child: Container(
-                          height: 38.0, // Specs: 38pt
-                          margin: const EdgeInsets.only(right: 10),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(0.1), // Specs: 10%
-                            borderRadius: BorderRadius.circular(19.0), // Specs: 19pt
-                          ),
-                          padding: const EdgeInsets.symmetric(horizontal: 14), // Specs: 14pt
-                          alignment: Alignment.center,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(
-                                Icons.playlist_add_rounded,
-                                color: Colors.white,
-                                size: 22.0,
-                              ),
-                              const SizedBox(width: 6),
-                              const Text(
-                                "Save",
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
                       ),
-
-                      // Pill 3: Share
-                      if (!offline)
-                        InkWell(
-                          borderRadius: BorderRadius.circular(19.0),
-                          onTap: () {
-                            Share.share(
-                              mediaItem.extras!['perma_url'].toString(),
-                            );
-                          },
-                          child: Container(
-                            height: 38.0, // Specs: 38pt
-                            margin: const EdgeInsets.only(right: 10),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withOpacity(0.1), // Specs: 10%
-                              borderRadius: BorderRadius.circular(19.0), // Specs: 19pt
-                            ),
-                            padding: const EdgeInsets.symmetric(horizontal: 14), // Specs: 14pt
-                            alignment: Alignment.center,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Icon(
-                                  Icons.share_rounded,
-                                  color: Colors.white,
-                                  size: 22.0,
-                                ),
-                                const SizedBox(width: 6),
-                                const Text(
-                                  "Share",
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 13,
-                                  ),
-                                ),
-                              ],
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      alignment: Alignment.center,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.share_rounded,
+                            color: Colors.white,
+                            size: 22.0,
+                          ),
+                          const SizedBox(width: 6),
+                          const Text(
+                            "Share",
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w600,
+                              fontSize: 13,
                             ),
                           ),
-                        ),
-
-                      // Pill 4: Download
-                      if (!offline)
-                        Container(
-                          height: 38.0, // Specs: 38pt
-                          margin: const EdgeInsets.only(right: 10),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(0.1), // Specs: 10%
-                            borderRadius: BorderRadius.circular(19.0), // Specs: 19pt
-                          ),
-                          padding: const EdgeInsets.symmetric(horizontal: 14), // Specs: 14pt
-                          alignment: Alignment.center,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              DownloadButton(
-                                size: 22.0,
-                                data: MediaItemConverter.mediaItemToMap(
-                                  mediaItem,
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              const Text(
-                                "Download",
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-
-                const SizedBox(height: 18), // Specs: 18pt gap
-
-                // 4. Seekbar
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 10.0),
-                  child: SizedBox(
-                    height: seekBoxHeight,
-                    child: StreamBuilder<PositionData>(
-                      stream: _positionDataStream,
-                      builder: (context, snapshot) {
-                        final positionData = snapshot.data ??
-                            PositionData(
-                              Duration.zero,
-                              Duration.zero,
-                              mediaItem.duration ?? Duration.zero,
-                            );
-                        return SeekBar(
-                          width: width,
-                          height: seekBoxHeight,
-                          duration: positionData.duration,
-                          position: positionData.position,
-                          bufferedPosition: positionData.bufferedPosition,
-                          offline: offline,
-                          onChangeEnd: (newPosition) {
-                            audioHandler.seek(newPosition);
-                          },
-                          audioHandler: audioHandler,
-                        );
-                      },
+                        ],
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 22), 
 
-                // 5. Playback Controls
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12.0),
-                  child: SizedBox(
-                    height: controlBoxHeight,
+                // Pill 4: Download
+                if (!offline)
+                  Container(
+                    height: 38.0, 
+                    margin: const EdgeInsets.only(right: 10),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(19.0),
+                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    alignment: Alignment.center,
                     child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        // Shuffle (Left)
-                        StreamBuilder<bool>(
-                          stream: audioHandler.playbackState
-                              .map(
-                                (state) =>
-                                    state.shuffleMode ==
-                                    AudioServiceShuffleMode.all,
-                              )
-                              .distinct(),
-                          builder: (context, snapshot) {
-                            final shuffleModeEnabled = snapshot.data ?? false;
-                            return IconButton(
-                              iconSize: 30, // Increased
-                              icon: Icon(
-                                Icons.shuffle_rounded,
-                                color: shuffleModeEnabled
-                                    ? Colors.white
-                                    : Colors.white24, // Reduced opacity for inactive
-                              ),
-                              onPressed: () async {
-                                final enable = !shuffleModeEnabled;
-                                await audioHandler.setShuffleMode(
-                                  enable
-                                      ? AudioServiceShuffleMode.all
-                                      : AudioServiceShuffleMode.none,
-                                );
-                              },
-                            );
-                          },
+                        DownloadButton(
+                          size: 22.0,
+                          data: MediaItemConverter.mediaItemToMap(
+                            mediaItem,
+                          ),
                         ),
-
-                        // Prev, Play, Next (Center)
-                        ControlButtons(audioHandler),
-
-                        // Repeat (Right)
-                        StreamBuilder<AudioServiceRepeatMode>(
-                          stream: audioHandler.playbackState
-                              .map((state) => state.repeatMode)
-                              .distinct(),
-                          builder: (context, snapshot) {
-                            final repeatMode =
-                                snapshot.data ?? AudioServiceRepeatMode.none;
-                            final icons = [
-                              const Icon(
-                                Icons.repeat_rounded,
-                                color:
-                                    Colors.white24, // Reduced opacity for inactive
-                              ),
-                              const Icon(
-                                Icons.repeat_rounded,
-                                color: Colors.white,
-                              ),
-                              const Icon(
-                                Icons.repeat_one_rounded,
-                                color: Colors.white,
-                              ),
-                            ];
-                            final modes = [
-                              AudioServiceRepeatMode.none,
-                              AudioServiceRepeatMode.all,
-                              AudioServiceRepeatMode.one,
-                            ];
-                            final index = modes.indexOf(repeatMode);
-                            return IconButton(
-                              iconSize: 30, // Increased
-                              icon: icons[index],
-                              onPressed: () async {
-                                final nextIndex = (index + 1) % modes.length;
-                                await audioHandler.setRepeatMode(
-                                  modes[nextIndex],
-                                );
-                              },
-                            );
-                          },
+                        const SizedBox(width: 6),
+                        const Text(
+                          "Download",
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13,
+                          ),
                         ),
-                ],
-              ),
-            ),
-          ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 18), 
-
-          // 6. BOTTOM TABS Visuals - Pinned to bottom
-          SizedBox(
-            height: 52, 
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const SizedBox(width: 14), 
-                // UP NEXT
-                _buildBottomTab(
-                  label: "Up Next",
-                  icon: Icons.queue_music_rounded,
-                  onTap: () {
-                    if (panelController.isPanelOpen) {
-                      panelController.close();
-                    } else {
-                      panelController.open();
-                    }
-                  }
-                ),
-                const SizedBox(width: 8),
-                // LYRICS
-                _buildBottomTab(
-                  label: "Lyrics",
-                  icon: Icons.lyrics_rounded,
-                  onTap: onLyricsTap
-                ),
-                const SizedBox(width: 8),
-                // SONG + MIX
-                Expanded(
-                  child: _buildBottomTab(
-                    label: "${mediaItem.title} + Mix",
-                    icon: Icons.auto_awesome_rounded,
-                    isExpanded: true,
-                    onTap: () async {
-                      ShowSnackBar().showSnackBar(context, "Initializing Mix...");
-                      final String? stationId = await SaavnAPI().createRadio(
-                        names: [mediaItem.id],
-                        stationType: 'entity',
-                      );
-                      if (stationId != null) {
-                        final List songsList =
-                            await SaavnAPI().getRadioSongs(stationId: stationId);
-                        if (songsList.isNotEmpty) {
-                          final List<MediaItem> mediaItems = songsList
-                              .map((e) =>
-                                  MediaItemConverter.mapToMediaItem(e as Map))
-                              .toList();
-                          audioHandler.updateQueue(mediaItems);
-                          audioHandler.play();
-                        }
-                      }
-                    },
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(width: 14), 
               ],
             ),
           ),
-          const SizedBox(height: 14), // Specs: 14pt gap (Bottom Safe Area)
-        ],
-      );
-  }
 
-  Widget _buildBottomTab({
-    required String label,
-    required IconData icon,
-    required VoidCallback onTap,
-    bool isExpanded = false,
-  }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(
-          color: Colors.white.withOpacity(0.12),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: Colors.white10),
-        ),
-        child: Row(
-          mainAxisSize: isExpanded ? MainAxisSize.max : MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, color: Colors.white, size: 15),
-            const SizedBox(width: 6),
-            Flexible(
-              child: Text(
-                label.toUpperCase(),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 12,
-                  letterSpacing: 0.2,
-                ),
+          const SizedBox(height: 18),
+
+          // 4. Seekbar
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10.0),
+            child: SizedBox(
+              height: 48.0,
+              child: StreamBuilder<PositionData>(
+                stream: _positionDataStream,
+                builder: (context, snapshot) {
+                  final positionData = snapshot.data ??
+                      PositionData(
+                        Duration.zero,
+                        Duration.zero,
+                        mediaItem.duration ?? Duration.zero,
+                      );
+                  return SeekBar(
+                    width: width,
+                    height: 48.0,
+                    duration: positionData.duration,
+                    position: positionData.position,
+                    bufferedPosition: positionData.bufferedPosition,
+                    offline: offline,
+                    onChangeEnd: (newPosition) {
+                      audioHandler.seek(newPosition);
+                    },
+                    audioHandler: audioHandler,
+                  );
+                },
               ),
             ),
+          ),
+          const SizedBox(height: 22), 
+
+          // 5. Playback Controls
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12.0),
+            child: SizedBox(
+              height: 70.0,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  // Shuffle (Left)
+                  StreamBuilder<bool>(
+                    stream: audioHandler.playbackState
+                        .map(
+                          (state) =>
+                              state.shuffleMode ==
+                              AudioServiceShuffleMode.all,
+                        )
+                        .distinct(),
+                    builder: (context, snapshot) {
+                      final shuffleModeEnabled = snapshot.data ?? false;
+                      return IconButton(
+                        iconSize: 30,
+                        icon: Icon(
+                          Icons.shuffle_rounded,
+                          color: shuffleModeEnabled
+                              ? Colors.white
+                              : Colors.white24,
+                        ),
+                        onPressed: () async {
+                          final enable = !shuffleModeEnabled;
+                          await audioHandler.setShuffleMode(
+                            enable
+                                ? AudioServiceShuffleMode.all
+                                : AudioServiceShuffleMode.none,
+                          );
+                        },
+                      );
+                    },
+                  ),
+
+                  // Center Controls
+                  ControlButtons(audioHandler),
+
+                  // Repeat (Right)
+                  StreamBuilder<AudioServiceRepeatMode>(
+                    stream: audioHandler.playbackState
+                        .map((state) => state.repeatMode)
+                        .distinct(),
+                    builder: (context, snapshot) {
+                      final repeatMode =
+                          snapshot.data ?? AudioServiceRepeatMode.none;
+                      final icons = [
+                        const Icon(
+                          Icons.repeat_rounded,
+                          color: Colors.white24,
+                        ),
+                        const Icon(
+                          Icons.repeat_rounded,
+                          color: Colors.white,
+                        ),
+                        const Icon(
+                          Icons.repeat_one_rounded,
+                          color: Colors.white,
+                        ),
+                      ];
+                      final modes = [
+                        AudioServiceRepeatMode.none,
+                        AudioServiceRepeatMode.all,
+                        AudioServiceRepeatMode.one,
+                      ];
+                      final index = modes.indexOf(repeatMode);
+                      return IconButton(
+                        iconSize: 30,
+                        icon: icons[index],
+                        onPressed: () async {
+                          final nextIndex = (index + 1) % modes.length;
+                          await audioHandler.setRepeatMode(
+                            modes[nextIndex],
+                          );
+                        },
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
           ],
         ),
+      );
+  }
+}
+
+class NowPlayingBottomTabs extends StatelessWidget {
+  final ValueNotifier<String> activePanel;
+  final Function(String) onTogglePanel;
+
+  const NowPlayingBottomTabs({
+    super.key,
+    required this.activePanel,
+    required this.onTogglePanel,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    const double height = 70;
+    final double bottomPadding = MediaQuery.of(context).padding.bottom;
+
+    return SafeArea(
+      top: false,
+      child: SizedBox(
+        height: height + (bottomPadding > 0 ? 0 : 10),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 18),
+          child: ValueListenableBuilder<String>(
+            valueListenable: activePanel,
+            builder: (context, panel, _) {
+              return Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  _btn("UP NEXT", panel == 'queue', () => onTogglePanel('queue')),
+                  _btn("LYRICS", panel == 'lyrics', () => onTogglePanel('lyrics')),
+                  _btn("RELATED", panel == 'related', () => onTogglePanel('related')),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _btn(String label, bool active, VoidCallback onTap) {
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            label.toUpperCase(),
+            style: TextStyle(
+              color: active ? Colors.white : Colors.white.withOpacity(0.5),
+              fontSize: 13,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 1.5,
+            ),
+          ),
+          const SizedBox(height: 6),
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            height: 2,
+            width: active ? 20 : 0,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(1),
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -1,4 +1,5 @@
 import 'dart:io' if (dart.library.html) 'package:soul/Helpers/platform_stub.dart';
+import 'dart:math';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:soul/APIs/api.dart';
 import 'package:soul/CustomWidgets/horizontal_albumlist.dart';
@@ -14,14 +15,16 @@ import 'package:soul/Screens/Search/artists.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:soul/generated/app_localizations.dart';
+import 'package:soul/Helpers/web_helper.dart';
 import 'package:hive/hive.dart';
 
 class SaavnHomePage extends StatefulWidget {
+  const SaavnHomePage({Key? key}) : super(key: key);
   @override
-  _SaavnHomePageState createState() => _SaavnHomePageState();
+  SaavnHomePageState createState() => SaavnHomePageState();
 }
 
-class _SaavnHomePageState extends State<SaavnHomePage>
+class SaavnHomePageState extends State<SaavnHomePage>
     with AutomaticKeepAliveClientMixin<SaavnHomePage> {
   bool fetched = false;
   List playlists = ['recent', 'playlist'];
@@ -38,6 +41,7 @@ class _SaavnHomePageState extends State<SaavnHomePage>
 
   int recentIndex = 0;
   int playlistIndex = 1;
+  List quickPicks = [];
 
   @override
   void initState() {
@@ -49,6 +53,9 @@ class _SaavnHomePageState extends State<SaavnHomePage>
     final List collections = data['collections'] as List? ?? [];
     lists = ['recent', 'playlist', ...collections];
 
+    playlistDetails =
+        Hive.box('settings').get('playlistDetails', defaultValue: {}) as Map;
+    
     recentList = Hive.box('cache').get('recentSongs', defaultValue: []) as List;
     likedArtists =
         Hive.box('settings').get('likedArtists', defaultValue: {}) as Map;
@@ -56,37 +63,110 @@ class _SaavnHomePageState extends State<SaavnHomePage>
         .get('blacklistedHomeSections', defaultValue: []) as List;
     final List? pn = Hive.box('settings').get('playlistNames') as List?;
     playlistNames = pn?.toList() ?? ['Favorite Songs'];
-    playlistDetails =
-        Hive.box('settings').get('playlistDetails', defaultValue: {}) as Map;
+
+    getQuickPicks();
+
+    Hive.box('cache').watch(key: 'recentSongs').listen((event) {
+      if (mounted) getQuickPicks();
+    });
     
     // Initial data fetch
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        getHomePageData();
-        fetched = true;
-      }
-    });
+    if (!fetched) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !fetched) {
+          getHomePageData();
+        }
+      });
+    }
   }
 
   Future<void> getHomePageData() async {
-    Map recievedData = await SaavnAPI().fetchHomePageData();
-    if (recievedData.isNotEmpty) {
-      Hive.box('cache').put('homepage', recievedData);
-      data = recievedData;
-      final List collections = recievedData['collections'] as List? ?? [];
-      lists = ['recent', 'playlist', ...collections];
-      lists.insert((lists.length / 2).round(), 'likedArtists');
+    print('Fetching Saavn Home Page Data...');
+    try {
+      Map recievedData = await SaavnAPI().fetchHomePageData();
+      print('Saavn API Response: ${recievedData.keys}');
+      
+      if (recievedData.isNotEmpty) {
+        Hive.box('cache').put('homepage', recievedData);
+        data = recievedData;
+        final List collections = recievedData['collections'] as List? ?? [];
+        lists = ['recent', 'playlist', ...collections];
+        lists.insert((lists.length / 2).round(), 'likedArtists');
+      } else {
+        print('Saavn API returned empty data');
+      }
+      
+      if (mounted) {
+        setState(() {});
+      }
+      
+      recievedData = await FormatResponse.formatPromoLists(data);
+      if (recievedData.isNotEmpty) {
+        Hive.box('cache').put('homepage', recievedData);
+        data = recievedData;
+        final List collections = recievedData['collections'] as List? ?? [];
+        lists = ['recent', 'playlist', ...collections];
+        lists.insert((lists.length / 2).round(), 'likedArtists');
+      }
+      
+      fetched = true;
+      if (mounted) {
+        setState(() {});
+      }
+      getQuickPicks();
+    } catch (e) {
+      print('Error fetching home page data: $e');
     }
-    setState(() {});
-    recievedData = await FormatResponse.formatPromoLists(data);
-    if (recievedData.isNotEmpty) {
-      Hive.box('cache').put('homepage', recievedData);
-      data = recievedData;
-      final List collections = recievedData['collections'] as List? ?? [];
-      lists = ['recent', 'playlist', ...collections];
-      lists.insert((lists.length / 2).round(), 'likedArtists');
+  }
+
+  Future<void> getQuickPicks() async {
+    final List localRecent = Hive.box('cache').get('recentSongs', defaultValue: []) as List;
+    List augmented = List.from(localRecent);
+    
+    // If not enough data, get recommendations based on what we have
+    if (augmented.length < 15 && augmented.isNotEmpty) {
+      try {
+        // Get recos for the top 2 recently played songs
+        for (var i = 0; i < min(augmented.length, 2); i++) {
+          final recos = await SaavnAPI().getReco(augmented[i]['id'].toString());
+          final Set existingIds = augmented.map((e) => e['id']).toSet();
+          for (var song in recos) {
+            if (!existingIds.contains(song['id'])) {
+              augmented.add(song);
+              existingIds.add(song['id']);
+            }
+            if (augmented.length >= 20) break;
+          }
+        }
+      } catch (e) {
+        debugPrint('QuickPicks Augmentation Error: $e');
+      }
     }
-    setState(() {});
+
+    // Still empty or too small? Fallback to home data trending
+    if (augmented.length < 5 && data.isNotEmpty) {
+      for (final listKey in lists.skip(2)) {
+        if (data[listKey] != null) {
+          final songs = (data[listKey] as List)
+              .where((item) => item['type'] == 'song')
+              .toList();
+          for (var s in songs) {
+            if (!augmented.any((e) => e['id'] == s['id'])) {
+              augmented.add(s);
+            }
+            if (augmented.length >= 20) break;
+          }
+        }
+        if (augmented.length >= 20) break;
+      }
+    }
+
+    if (mounted) {
+      setState(() {
+        recentList = localRecent;
+        quickPicks = augmented.take(20).toList();
+      });
+    }
   }
 
   String getSubTitle(Map item) {
@@ -174,7 +254,11 @@ class _SaavnHomePageState extends State<SaavnHomePage>
         ? const Center(
             child: CircularProgressIndicator(),
           )
-        : ListView.builder(
+        : RefreshIndicator(
+            onRefresh: () => getHomePageData(),
+            backgroundColor: Theme.of(context).cardColor,
+            color: Theme.of(context).colorScheme.secondary,
+            child: ListView.builder(
             physics: const BouncingScrollPhysics(),
             shrinkWrap: true,
             padding: const EdgeInsets.fromLTRB(0, 0, 0, 20),
@@ -183,8 +267,11 @@ class _SaavnHomePageState extends State<SaavnHomePage>
               if (idx == 0) {
                 // Quick Picks Section (Horizontal Scroll, 4 items per slide)
                 const int itemsPerSlide = 4;
-                if (recentList.length < 2) return const SizedBox();
-                List totalQuickPicks = recentList.take(20).toList();
+                
+                // Use the prepared quickPicks list
+                List totalQuickPicks = quickPicks;
+                
+                if (totalQuickPicks.isEmpty) return const SizedBox();
 
                 final int slideCount = (totalQuickPicks.length / itemsPerSlide).ceil();
 
@@ -275,10 +362,17 @@ class _SaavnHomePageState extends State<SaavnHomePage>
                                         ClipRRect(
                                           borderRadius: BorderRadius.circular(6),
                                           child: CachedNetworkImage(
-                                            imageUrl: item['image']
-                                                .toString()
-                                                .replaceAll('http:', 'https:')
-                                                .replaceAll('50x50', '150x150'),
+                                            imageUrl: kIsWeb
+                                                ? WebHelper.getProxiedUri(Uri.parse(
+                                                    item['image']
+                                                        .toString()
+                                                        .replaceAll('http:', 'https:')
+                                                        .replaceAll('50x50', '150x150'),
+                                                  )).toString()
+                                                : item['image']
+                                                    .toString()
+                                                    .replaceAll('http:', 'https:')
+                                                    .replaceAll('50x50', '150x150'),
                                             width: 48,
                                             height: 48,
                                             fit: BoxFit.cover,
@@ -339,8 +433,29 @@ class _SaavnHomePageState extends State<SaavnHomePage>
 
               if (idx == 1) {
                 // Speed Dial (Horizontal)
-                if (recentList.length < 5) return const SizedBox();
-                List speedDialList = recentList.skip(4).take(10).toList();
+                List speedDialList = [];
+                if (recentList.length >= 5) {
+                  speedDialList = recentList.skip(4).take(10).toList();
+                } else if (data.isNotEmpty) {
+                  // Get albums/playlists from API data
+                  for (final listKey in lists.skip(2)) {
+                    if (data[listKey] != null) {
+                      final items = (data[listKey] as List)
+                          .where((item) => 
+                              item['type'] == 'album' || 
+                              item['type'] == 'playlist')
+                          .take(10)
+                          .toList();
+                      if (items.isNotEmpty) {
+                        speedDialList = items;
+                        break;
+                      }
+                    }
+                  }
+                }
+                
+                if (speedDialList.isEmpty) return const SizedBox();
+                
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -515,20 +630,37 @@ class _SaavnHomePageState extends State<SaavnHomePage>
                                                       'assets/cover.jpg',
                                                     ),
                                                   ),
-                                                  imageUrl: item['image']
-                                                      .toString()
-                                                      .replaceAll(
-                                                        'http:',
-                                                        'https:',
-                                                      )
-                                                      .replaceAll(
-                                                        '50x50',
-                                                        '500x500',
-                                                      )
-                                                      .replaceAll(
-                                                        '150x150',
-                                                        '500x500',
-                                                      ),
+                                                  imageUrl: kIsWeb
+                                                      ? WebHelper.getProxiedUri(Uri.parse(
+                                                          item['image']
+                                                              .toString()
+                                                              .replaceAll(
+                                                                'http:',
+                                                                'https:',
+                                                              )
+                                                              .replaceAll(
+                                                                '50x50',
+                                                                '500x500',
+                                                              )
+                                                              .replaceAll(
+                                                                '150x150',
+                                                                '500x500',
+                                                              ),
+                                                        )).toString()
+                                                      : item['image']
+                                                          .toString()
+                                                          .replaceAll(
+                                                            'http:',
+                                                            'https:',
+                                                          )
+                                                          .replaceAll(
+                                                            '50x50',
+                                                            '500x500',
+                                                          )
+                                                          .replaceAll(
+                                                            '150x150',
+                                                            '500x500',
+                                                          ),
                                                   placeholder: (context, url) =>
                                                       Image(
                                                     fit: BoxFit.cover,
@@ -656,20 +788,37 @@ class _SaavnHomePageState extends State<SaavnHomePage>
                                             'assets/cover.jpg',
                                           ),
                                         ),
-                                        imageUrl: item['image']
-                                            .toString()
-                                            .replaceAll(
-                                              'http:',
-                                              'https:',
-                                            )
-                                            .replaceAll(
-                                              '50x50',
-                                              '500x500',
-                                            )
-                                            .replaceAll(
-                                              '150x150',
-                                              '500x500',
-                                            ),
+                                        imageUrl: kIsWeb
+                                            ? WebHelper.getProxiedUri(Uri.parse(
+                                                item['image']
+                                                    .toString()
+                                                    .replaceAll(
+                                                      'http:',
+                                                      'https:',
+                                                    )
+                                                    .replaceAll(
+                                                      '50x50',
+                                                      '500x500',
+                                                    )
+                                                    .replaceAll(
+                                                      '150x150',
+                                                      '500x500',
+                                                    ),
+                                              )).toString()
+                                            : item['image']
+                                                .toString()
+                                                .replaceAll(
+                                                  'http:',
+                                                  'https:',
+                                                )
+                                                .replaceAll(
+                                                  '50x50',
+                                                  '500x500',
+                                                )
+                                                .replaceAll(
+                                                  '150x150',
+                                                  '500x500',
+                                                ),
                                         placeholder: (context, url) => Image(
                                           fit: BoxFit.cover,
                                           image: (item['type'] == 'playlist' ||
@@ -873,6 +1022,7 @@ class _SaavnHomePageState extends State<SaavnHomePage>
                       ],
                     );
             },
-          );
+          ),
+        );
   }
 }

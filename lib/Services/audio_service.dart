@@ -9,6 +9,7 @@ import 'package:audio_session/audio_session.dart';
 import 'package:soul/APIs/api.dart';
 import 'package:soul/Helpers/mediaitem_converter.dart';
 import 'package:soul/Screens/Player/audioplayer.dart';
+import 'package:soul/Services/audio_handler_types.dart';
 import 'package:hive/hive.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:just_audio/just_audio.dart';

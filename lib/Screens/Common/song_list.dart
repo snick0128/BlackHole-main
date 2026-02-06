@@ -14,6 +14,8 @@ import 'package:flutter/material.dart';
 import 'package:soul/generated/app_localizations.dart';
 import 'package:html_unescape/html_unescape_small.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:soul/Helpers/web_helper.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 
 class SongsListPage extends StatefulWidget {
   final Map listItem;
@@ -394,8 +396,15 @@ class _SongsListPageState extends State<SongsListPage> {
                                       'assets/cover.jpg',
                                     ),
                                   ),
-                                  imageUrl:
-                                      '${entry["image"].replaceAll('http:', 'https:')}',
+                                  imageUrl: kIsWeb
+                                      ? WebHelper.getProxiedUri(Uri.parse(
+                                          entry["image"]
+                                              .toString()
+                                              .replaceAll('http:', 'https:'),
+                                        )).toString()
+                                      : entry["image"]
+                                          .toString()
+                                          .replaceAll('http:', 'https:'),
                                   placeholder: (context, url) => const Image(
                                     fit: BoxFit.cover,
                                     image: AssetImage(
