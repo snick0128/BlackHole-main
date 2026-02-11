@@ -316,6 +316,12 @@ class _LikedSongsState extends State<LikedSongs>
                             widget.showName!.substring(1),
                     textAlign: TextAlign.center,
                     overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 24,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.5,
+                      color: Colors.white,
+                    ),
                   ),
                   centerTitle: true,
                   backgroundColor:

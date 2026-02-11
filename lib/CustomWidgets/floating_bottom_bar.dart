@@ -85,62 +85,66 @@ class _FloatingBottomBarState extends State<FloatingBottomBar>
   Widget build(BuildContext context) {
     const selectedColor = Color(0xFF2EF2C7); // Brand Green Accent
     final unselectedColor = Colors.white.withOpacity(0.55); // Secondary Text Color
-    final backgroundColor = widget.backgroundColor ??
-        Theme.of(context).cardColor.withOpacity(0.95);
-
+    final bottomPadding = MediaQuery.paddingOf(context).bottom;
+    
     return Material(
       color: Colors.white.withOpacity(0.04), // Subtle Light Grey Glass Effect
-      child: ClipRRect(
-        borderRadius: BorderRadius.zero,
-        child: Container(
-          height: 60,
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: List.generate(widget.items.length, (index) {
-              final item = widget.items[index];
-              final isSelected = index == widget.currentIndex;
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            height: 64,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: List.generate(widget.items.length, (index) {
+                final item = widget.items[index];
+                final isSelected = index == widget.currentIndex;
 
-              return Expanded(
-                child: GestureDetector(
-                  onTap: () {
-                    HapticFeedback.lightImpact();
-                    widget.onTap(index);
-                  },
-                  child: AnimatedBuilder(
-                    animation: _controllers[index],
-                    builder: (context, child) {
-                      return Column(
-                        mainAxisSize: MainAxisSize.min,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            isSelected ? item.icon : item.inactiveIcon,
-                            color: isSelected ? selectedColor : unselectedColor,
-                            size: 24,
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            item.title,
-                            style: TextStyle(
-                              color: isSelected ? selectedColor : unselectedColor,
-                              fontSize: 10,
-                              fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                              height: 1.2,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                          ),
-                        ],
-                      );
+                return Expanded(
+                  child: GestureDetector(
+                    onTap: () {
+                      HapticFeedback.lightImpact();
+                      widget.onTap(index);
                     },
+                    child: AnimatedBuilder(
+                      animation: _controllers[index],
+                      builder: (context, child) {
+                        return Column(
+                          mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              isSelected ? item.icon : item.inactiveIcon,
+                              color: isSelected ? selectedColor : unselectedColor,
+                              size: 24,
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              item.title,
+                              style: TextStyle(
+                                color: isSelected ? selectedColor : unselectedColor,
+                                fontSize: 11,
+                                fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+                                height: 1.1,
+                                letterSpacing: 0.1,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                            ),
+                          ],
+                        );
+                      },
+                    ),
                   ),
-                ),
-              );
-            }),
+                );
+              }),
+            ),
           ),
-        ),
+          // System Gesture / Safe Area Space
+          SizedBox(height: bottomPadding > 0 ? bottomPadding : 10),
+        ],
       ),
     );
   }

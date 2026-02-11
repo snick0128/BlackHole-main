@@ -1,4 +1,4 @@
-import 'package:soul/APIs/api.dart';
+import 'package:soul/APIs/api_selector.dart';
 import 'package:soul/Helpers/audio_query.dart';
 import 'package:soul/Screens/Common/song_list.dart';
 import 'package:soul/Screens/Player/audioplayer.dart';

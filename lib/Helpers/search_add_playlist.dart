@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:soul/APIs/api.dart';
+import 'package:soul/APIs/api_selector.dart';
 import 'package:soul/CustomWidgets/gradient_containers.dart';
 import 'package:soul/Helpers/playlist.dart';
 import 'package:soul/Services/youtube_services.dart';

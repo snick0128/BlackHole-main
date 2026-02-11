@@ -1,3 +1,4 @@
+import 'dart:ui' as ui;
 import 'dart:io' if (dart.library.html) 'package:soul/Helpers/platform_stub.dart';
 import 'dart:math';
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -240,112 +241,27 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                           },
                           controller: _pageController,
                           children: [
-                            NestedScrollView(
-                              physics: const BouncingScrollPhysics(),
-                              controller: _scrollController,
-                              headerSliverBuilder: (
-                                BuildContext context,
-                                bool innerBoxScrolled,
-                              ) {
-                                return <Widget>[
-                                  SliverAppBar(
-                                    expandedHeight: 130,
-                                    backgroundColor: Colors.transparent,
-                                    surfaceTintColor: Colors.transparent,
-                                    forceMaterialTransparency: true,
-                                    pinned: true,
-                                    automaticallyImplyLeading: false,
-                                    leading: null,
-                                    title: const Text(
-                                      'Soul',
-                                      style: TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 26,
-                                        fontWeight: FontWeight.w800,
-                                        letterSpacing: -0.5,
-                                      ),
+                            RefreshIndicator(
+                              onRefresh: () => saavnHomeKey.currentState?.getHomePageData() ?? Future.value(),
+                              backgroundColor: Theme.of(context).cardColor,
+                              color: Theme.of(context).colorScheme.secondary,
+                              child: CustomScrollView(
+                                physics: const BouncingScrollPhysics(),
+                                controller: _scrollController,
+                                slivers: [
+                                  SliverPersistentHeader(
+                                    delegate: HomeHeaderDelegate(
+                                      context: context,
+                                      moodChipBuilder: _moodChip,
+                                      selectedMood: _selectedMood,
+                                      onItemTapped: _onItemTapped,
                                     ),
-                                    centerTitle: false,
-                                    actions: [
-                                      IconButton(
-                                        icon: const Icon(
-                                          Icons.search_rounded,
-                                          color: Colors.white,
-                                        ),
-                                        onPressed: () => _onItemTapped(1),
-                                        tooltip: AppLocalizations.of(context)!
-                                            .search,
-                                      ),
-                                      IconButton(
-                                        icon: const Icon(
-                                          Icons.download_done_rounded,
-                                          color: Colors.white,
-                                        ),
-                                        onPressed: () {
-                                          Navigator.pushNamed(
-                                              context, '/downloads');
-                                        },
-                                        tooltip: AppLocalizations.of(context)!
-                                            .downs,
-                                      ),
-                                      IconButton(
-                                        icon: const Icon(
-                                          Icons.account_circle_rounded,
-                                          size: 30,
-                                          color: Colors.white,
-                                        ),
-                                        onPressed: () {
-                                          Navigator.push(
-                                            context,
-                                            MaterialPageRoute(
-                                              builder: (context) => const ProfilePage(),
-                                            ),
-                                          );
-                                        },
-                                        tooltip:
-                                            MaterialLocalizations.of(context)
-                                                .openAppDrawerTooltip,
-                                      ),
-                                    ],
-                                    flexibleSpace: FlexibleSpaceBar(
-                                      background: Column(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.end,
-                                        children: <Widget>[
-                                          ValueListenableBuilder(
-                                            valueListenable: _selectedMood,
-                                            builder: (context, mood, _) {
-                                              return SizedBox(
-                                                height: 50,
-                                                child: ListView(
-                                                  scrollDirection:
-                                                      Axis.horizontal,
-                                                  padding:
-                                                      const EdgeInsets
-                                                          .symmetric(
-                                                    horizontal: 10,
-                                                  ),
-                                                  children: [
-                                                    _moodChip('For You'),
-                                                    _moodChip('Chill'),
-                                                    _moodChip('Focus'),
-                                                    _moodChip('Sleep'),
-                                                    _moodChip('Sad'),
-                                                    _moodChip('Workout'),
-                                                    _moodChip('Party'),
-                                                  ],
-                                                ),
-                                              );
-                                            },
-                                          ),
-                                          const SizedBox(height: 10),
-                                        ],
-                                      ),
-                                    ),
+                                    pinned: false,
+                                    floating: true,
                                   ),
-                                ];
-                              },
-                              body: SaavnHomePage(key: saavnHomeKey),
+                                  SaavnHomePage(key: saavnHomeKey),
+                                ],
+                              ),
                             ),
                             SearchPage(
                               query: '',
@@ -370,31 +286,28 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 valueListenable: _selectedIndex,
                 builder:
                     (BuildContext context, int indexValue, Widget? child) {
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: FloatingBottomBar(
-                      currentIndex: indexValue,
-                      onTap: (index) {
-                        _onItemTapped(index);
-                      },
-                      items: [
-                        FloatingBottomBarItem(
-                          icon: Icons.home_rounded,
-                          inactiveIcon: Icons.home_outlined,
-                          title: AppLocalizations.of(context)!.home,
-                        ),
-                        FloatingBottomBarItem(
-                          icon: Icons.search_rounded,
-                          inactiveIcon: Icons.search_outlined,
-                          title: AppLocalizations.of(context)!.search,
-                        ),
-                        FloatingBottomBarItem(
-                          icon: Icons.bookmark_rounded,
-                          inactiveIcon: Icons.bookmark_outline_rounded,
-                          title: AppLocalizations.of(context)!.library,
-                        ),
-                      ],
-                    ),
+                  return FloatingBottomBar(
+                    currentIndex: indexValue,
+                    onTap: (index) {
+                      _onItemTapped(index);
+                    },
+                    items: [
+                      FloatingBottomBarItem(
+                        icon: Icons.home_rounded,
+                        inactiveIcon: Icons.home_outlined,
+                        title: AppLocalizations.of(context)!.home,
+                      ),
+                      FloatingBottomBarItem(
+                        icon: Icons.search_rounded,
+                        inactiveIcon: Icons.search_outlined,
+                        title: AppLocalizations.of(context)!.search,
+                      ),
+                      FloatingBottomBarItem(
+                        icon: Icons.bookmark_rounded,
+                        inactiveIcon: Icons.bookmark_outline_rounded,
+                        title: AppLocalizations.of(context)!.library,
+                      ),
+                    ],
                   );
                 },
               ),
@@ -409,57 +322,182 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         const Color accentGreen = Color(0xFF2EF2C7);
         final bool isActive = currentMood == label;
         return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 5),
-          child: IntrinsicWidth(
-            child: ChoiceChip(
-              label: Text(
-                label,
-                style: TextStyle(
-                  color: Colors.white,
-                  fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
-                  fontSize: 13,
+          padding: const EdgeInsets.only(right: 10),
+          child: GestureDetector(
+            onTap: () {
+              if (_selectedMood.value == label) {
+                _selectedMood.value = '';
+                return;
+              }
+              _selectedMood.value = label;
+              // Navigate to mood list
+              final query = label.contains(' ') 
+                ? label.substring(label.indexOf(' ') + 1)
+                : label;
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => SongsListPage(
+                    listItem: {
+                      'title': label,
+                      'type': 'mood',
+                      'query': query,
+                    },
+                  ),
                 ),
-                overflow: TextOverflow.visible,
-              ),
-              selected: isActive,
-              onSelected: (selected) {
-                if (selected) {
-                  _selectedMood.value = label;
-                  // Navigate to mood list
-                  final query = label.contains(' ') 
-                    ? label.substring(label.indexOf(' ') + 1)
-                    : label;
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => SongsListPage(
-                        listItem: {
-                          'title': label,
-                          'type': 'mood',
-                          'query': query,
-                        },
-                      ),
-                    ),
-                  );
-                }
-              },
-              selectedColor: accentGreen.withOpacity(0.15),
-              backgroundColor: Colors.transparent,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-                side: BorderSide(
-                  color: isActive ? accentGreen : Colors.white.withOpacity(0.2),
-                  width: 1.2,
+              );
+            },
+            child: Container(
+              height: 33,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(20),
+                color: isActive ? Colors.white : Colors.white.withOpacity(0.06),
+                border: Border.all(
+                  color: isActive ? Colors.white : Colors.white.withOpacity(0.1),
+                  width: 1.0,
                 ),
               ),
-              showCheckmark: false,
-              pressElevation: 0,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Center(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    color: isActive ? Colors.black : Colors.white.withOpacity(0.7),
+                    fontWeight: isActive ? FontWeight.w700 : FontWeight.w400,
+                    fontSize: 12,
+                    letterSpacing: 0.0,
+                  ),
+                ),
+              ),
             ),
           ),
         );
       }
     );
   }
+}
+
+class HomeHeaderDelegate extends SliverPersistentHeaderDelegate {
+  final BuildContext context;
+  final Widget Function(String) moodChipBuilder;
+  final ValueNotifier<String> selectedMood;
+  final Function(int) onItemTapped;
+
+  HomeHeaderDelegate({
+    required this.context,
+    required this.moodChipBuilder,
+    required this.selectedMood,
+    required this.onItemTapped,
+  });
+
+  @override
+  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
+    final double topPadding = MediaQuery.of(context).padding.top;
+    final bool isFloating = shrinkOffset > 0 || overlapsContent;
+
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ui.ImageFilter.blur(
+          sigmaX: isFloating ? 15 : 0,
+          sigmaY: isFloating ? 15 : 0,
+        ),
+        child: Material(
+          color: isFloating ? Colors.black.withOpacity(0.4) : Colors.transparent,
+          surfaceTintColor: Colors.transparent,
+          elevation: isFloating ? 2 : 0,
+          child: Container(
+            height: maxExtent,
+            padding: EdgeInsets.only(top: topPadding),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(height: 5),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 5, 8, 0),
+                  child: SizedBox(
+                    height: kToolbarHeight,
+                    child: Row(
+                      children: [
+                        const Text(
+                          'Soul',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 26,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.5,
+                          ),
+                        ),
+                        const Spacer(),
+                        IconButton(
+                          icon: const Icon(Icons.search_rounded, color: Colors.white),
+                          onPressed: () => onItemTapped(1),
+                          tooltip: AppLocalizations.of(context)!.search,
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.download_done_rounded, color: Colors.white),
+                          onPressed: () {
+                            Navigator.pushNamed(context, '/downloads');
+                          },
+                          tooltip: AppLocalizations.of(context)!.downs,
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.account_circle_rounded, size: 30, color: Colors.white),
+                          onPressed: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) => const ProfilePage(),
+                              ),
+                            );
+                          },
+                          tooltip: MaterialLocalizations.of(context).openAppDrawerTooltip,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                ValueListenableBuilder(
+                  valueListenable: selectedMood,
+                  builder: (context, mood, _) {
+                    return SizedBox(
+                      height: 33,
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        physics: const BouncingScrollPhysics(),
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        child: Row(
+                          children: [
+                            moodChipBuilder('For You'),
+                            moodChipBuilder('Chill'),
+                            moodChipBuilder('Focus'),
+                            moodChipBuilder('Sleep'),
+                            moodChipBuilder('Sad'),
+                            moodChipBuilder('Workout'),
+                            moodChipBuilder('Party'),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(height: 15),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  double get maxExtent {
+    final double topPadding = MediaQuery.of(context).padding.top;
+    return topPadding + 5 + kToolbarHeight + 5 + 33 + 15;
+  }
+
+  @override
+  double get minExtent => maxExtent;
+
+  @override
+  bool shouldRebuild(covariant HomeHeaderDelegate oldDelegate) => true;
 }

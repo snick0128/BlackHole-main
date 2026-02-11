@@ -10,6 +10,7 @@ class WebHelper {
   static Uri getProxiedUri(Uri uri) {
     if (kIsWeb) {
       final urlString = uri.toString();
+      if (urlString.startsWith(saavnProxy)) return uri;
       
       // Use a unified query-parameter approach for ALL external URLs
       // Removing any trailing slash from saavnProxy to avoid double slashes

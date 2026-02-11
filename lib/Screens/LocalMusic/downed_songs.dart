@@ -690,7 +690,7 @@ class _SongsTabState extends State<SongsTab>
               Expanded(
                 child: ListView.builder(
                   physics: const BouncingScrollPhysics(),
-                  padding: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.only(bottom: 25),
                   shrinkWrap: true,
                   itemExtent: 70.0,
                   itemCount: widget.songs.length,

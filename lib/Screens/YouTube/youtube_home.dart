@@ -141,7 +141,7 @@ class _YouTubeState extends State<YouTube>
               )
             : SingleChildScrollView(
                 physics: const BouncingScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(10, 80, 10, 0),
+                padding: const EdgeInsets.fromLTRB(10, 10, 10, 0),
                 child: Column(
                   children: [
                     if (headList.isNotEmpty)

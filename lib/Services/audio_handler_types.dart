@@ -29,6 +29,7 @@ class QueueState {
 
 abstract class AudioPlayerHandler implements AudioHandler {
   Stream<QueueState> get queueState;
+  Stream<List<MediaItem>> get relatedPool;
   Future<void> moveQueueItem(int currentIndex, int newIndex);
   ValueStream<double> get volume;
   Future<void> setVolume(double volume);

@@ -355,14 +355,7 @@ class _YtSongTileTrailingMenuState extends State<YtSongTileTrailingMenu> {
       ],
       onSelected: (int? value) {
         if (value == 0) {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) => SearchPage(
-                query: widget.data.title.split('|')[0].split('(')[0],
-              ),
-            ),
-          );
+          SearchPage.open(context, query: widget.data.title.split('|')[0].split('(')[0]);
         }
         if (value == 1 || value == 2 || value == 3) {
           YouTubeServices()

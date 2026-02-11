@@ -308,14 +308,7 @@ class _TopPageState extends State<TopPage>
                     overflow: TextOverflow.ellipsis,
                   ),
                   onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => SearchPage(
-                          query: showList[index]['name'].toString(),
-                        ),
-                      ),
-                    );
+                    SearchPage.open(context, query: showList[index]['name'].toString());
                   },
                 );
               },

@@ -15,6 +15,8 @@ class SearchBar extends StatefulWidget {
   final Function(String)? onQueryChanged;
   final Function(String) onSubmitted;
   final Function(List)? onSuggestionsChanged;
+  final VoidCallback? onClear;
+  final Duration debounceDuration;
   const SearchBar({
     super.key,
     this.leading,
@@ -28,6 +30,8 @@ class SearchBar extends StatefulWidget {
     required this.controller,
     required this.liveSearch,
     required this.onSubmitted,
+    this.onClear,
+    this.debounceDuration = const Duration(milliseconds: 300),
   });
 
   @override
@@ -42,151 +46,138 @@ class _SearchBarState extends State<SearchBar> {
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
+    return Column(
       children: [
-        widget.body,
-        ValueListenableBuilder(
-          valueListenable: hide,
-          builder: (
-            BuildContext context,
-            bool hidden,
-            Widget? child,
-          ) {
-            return Visibility(
-              visible: !hidden,
-              child: GestureDetector(
-                onTap: () {
-                  hide.value = true;
-                },
-              ),
-            );
-          },
-        ),
-        Column(
-          children: [
-            Container(
-              padding: const EdgeInsets.fromLTRB(8.0, 10.0, 16.0, 10.0),
-              child: Row(
-                children: [
-                  if (widget.leading != null) widget.leading!,
-                  Expanded(
-                    child: Container(
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF1A1A1A),
-                        borderRadius: BorderRadius.circular(22),
-                        border: Border.all(
-                          color: Colors.white.withOpacity(0.08),
-                          width: 1,
-                        ),
-                      ),
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.search_rounded,
-                            color: Colors.white.withOpacity(0.6),
-                            size: 20,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: TextField(
-                              controller: widget.controller,
-                              autofocus: widget.autofocus,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 15,
-                              ),
-                              textAlignVertical: TextAlignVertical.center,
-                              decoration: InputDecoration(
-                                hintText: widget.hintText,
-                                hintStyle: TextStyle(
-                                  color: Colors.white.withOpacity(0.4),
-                                  fontSize: 15,
-                                ),
-                                border: InputBorder.none,
-                                focusedBorder: InputBorder.none,
-                                isDense: true,
-                                contentPadding: EdgeInsets.zero,
-                              ),
-                              keyboardType: TextInputType.text,
-                              textInputAction: TextInputAction.search,
-                              onChanged: (val) {
-                                tempQuery = val;
-                                if (val.trim().isEmpty) {
-                                  hide.value = true;
-                                  suggestionsList.value = [];
-                                  if (widget.onSuggestionsChanged != null) {
-                                    widget.onSuggestionsChanged!([]);
-                                  }
-                                  if (widget.onQueryChanged != null) {
-                                    widget.onQueryChanged!(val);
-                                  }
-                                  return;
-                                }
-                                
-                                // Industry standard: Trigger after 2 chars or if contains space
-                                if (val.trim().length >= 2 || val.contains(' ')) {
-                                  hide.value = false;
-                                  
-                                  // Debounce: 350ms
-                                  Future.delayed(
-                                    const Duration(milliseconds: 350),
-                                    () async {
-                                      // Cancel previous if user keeps typing
-                                      if (tempQuery == val && tempQuery != query) {
-                                        query = tempQuery;
-                                        if (widget.onQueryChanged != null) {
-                                          final results = await widget.onQueryChanged!(tempQuery);
-                                          if (results is List) {
-                                            suggestionsList.value = results;
-                                            if (widget.onSuggestionsChanged != null) {
-                                              widget.onSuggestionsChanged!(results);
-                                            }
-                                          }
-                                        }
-                                      }
-                                    },
-                                  );
-                                }
-                              },
-                              onSubmitted: (submittedQuery) {
-                                if (submittedQuery.trim().isNotEmpty) {
-                                  query = submittedQuery;
-                                  widget.onSubmitted(submittedQuery);
-                                  hide.value = true;
-                                }
-                              },
-                            ),
-                          ),
-                          if (widget.showClose)
-                            ValueListenableBuilder(
-                              valueListenable: hide,
-                              builder: (context, bool hidden, child) {
-                                if (hidden || widget.controller.text.isEmpty) {
-                                  return const SizedBox.shrink();
-                                }
-                                return GestureDetector(
-                                  onTap: () {
-                                    widget.controller.clear();
-                                    suggestionsList.value = [];
-                                  },
-                                  child: Icon(
-                                    Icons.close_rounded,
-                                    color: Colors.white.withOpacity(0.6),
-                                    size: 20,
-                                  ),
-                                );
-                              },
-                            ),
-                        ],
-                      ),
+        // 1. Fixed Header (Search Bar)
+        Container(
+          padding: const EdgeInsets.fromLTRB(8.0, 10.0, 16.0, 10.0),
+          child: Row(
+            children: [
+              if (widget.leading != null) widget.leading!,
+              Expanded(
+                child: Container(
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF1A1A1A),
+                    borderRadius: BorderRadius.circular(22),
+                    border: Border.all(
+                      color: Colors.white.withOpacity(0.08),
+                      width: 1,
                     ),
                   ),
-                ],
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.search_rounded,
+                        color: Colors.white.withOpacity(0.6),
+                        size: 20,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: widget.controller,
+                          autofocus: widget.autofocus,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 15,
+                          ),
+                          textAlignVertical: TextAlignVertical.center,
+                          decoration: InputDecoration(
+                            hintText: widget.hintText,
+                            hintStyle: TextStyle(
+                              color: Colors.white.withOpacity(0.4),
+                              fontSize: 15,
+                            ),
+                            border: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            isDense: true,
+                            contentPadding: EdgeInsets.zero,
+                          ),
+                          keyboardType: TextInputType.text,
+                          textInputAction: TextInputAction.search,
+                          onChanged: (val) {
+                            tempQuery = val;
+                            if (val.trim().isEmpty) {
+                              hide.value = true;
+                              suggestionsList.value = [];
+                              if (widget.onSuggestionsChanged != null) {
+                                widget.onSuggestionsChanged!([]);
+                              }
+                              if (widget.onQueryChanged != null) {
+                                widget.onQueryChanged!(val);
+                              }
+                              return;
+                            }
+                            
+                            // Trigger on any non-empty change
+                            if (val.trim().isNotEmpty) {
+                              hide.value = false;
+                              
+                              // Debounce
+                              Future.delayed(
+                                widget.debounceDuration,
+                                () async {
+                                  // Cancel previous if user keeps typing
+                                  if (tempQuery == val && tempQuery != query) {
+                                    query = tempQuery;
+                                    if (widget.onQueryChanged != null) {
+                                      final results = await widget.onQueryChanged!(tempQuery);
+                                      if (results is List) {
+                                        suggestionsList.value = results;
+                                        if (widget.onSuggestionsChanged != null) {
+                                          widget.onSuggestionsChanged!(results);
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                              );
+                            }
+                          },
+                          onSubmitted: (submittedQuery) {
+                            if (submittedQuery.trim().isNotEmpty) {
+                              query = submittedQuery;
+                              widget.onSubmitted(submittedQuery);
+                              hide.value = true;
+                            }
+                          },
+                        ),
+                      ),
+                      if (widget.showClose)
+                        ValueListenableBuilder(
+                          valueListenable: hide,
+                          builder: (context, bool hidden, child) {
+                            if (hidden || widget.controller.text.isEmpty) {
+                              return const SizedBox.shrink();
+                            }
+                            return GestureDetector(
+                              onTap: () {
+                                widget.controller.clear();
+                                suggestionsList.value = [];
+                                if (widget.onClear != null) {
+                                  widget.onClear!();
+                                }
+                              },
+                              child: Icon(
+                                Icons.close_rounded,
+                                color: Colors.white.withOpacity(0.6),
+                                size: 20,
+                              ),
+                            );
+                          },
+                        ),
+                    ],
+                  ),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
+        ),
+        
+        // 2. Flexible Content (Body)
+        Expanded(
+          child: widget.body,
         ),
       ],
     );

@@ -197,8 +197,10 @@ class SaavnAPI {
     final String params = "${endpoints['getReco']}&pid=$pid";
     final res = await getResponse(params);
     if (res.statusCode == 200) {
-      final List getMain = json.decode(res.body) as List;
-      return FormatResponse.formatSongsResponse(getMain, 'song');
+      final decoded = json.decode(res.body);
+      if (decoded is List) {
+        return FormatResponse.formatSongsResponse(decoded, 'song');
+      }
     }
     return List.empty();
   }
@@ -276,7 +278,7 @@ class SaavnAPI {
         "p=$page&q=$searchQuery&n=$count&${endpoints['getResults']}";
 
     try {
-      final res = await getResponse(params, useProxy: true);
+      final res = await getResponse(params, useProxy: true).timeout(const Duration(seconds: 15));
       if (res.statusCode == 200) {
         final Map getMain = json.decode(res.body) as Map;
         final List responseList = getMain['results'] as List;
@@ -365,62 +367,55 @@ class SaavnAPI {
       if (searchedArtistList.isNotEmpty) result['Artists'] = searchedArtistList;
 
       // Safe access for topquery and songs position
+      // 4. Handle Top Result
       if (getMain['topquery'] is Map &&
           (getMain['topquery']['data'] as List?)?.isNotEmpty == true) {
         final Map topQueryMap = getMain['topquery'] as Map;
         final List topQueryData = topQueryMap['data'] as List;
+        final String type = topQueryData[0]['type'] as String;
 
-        if (topQueryData[0]['type'] != 'playlist' ||
-            topQueryData[0]['type'] == 'artist' ||
-            topQueryData[0]['type'] == 'album') {
-          if (topQueryMap['position'] != null) {
-            position[int.tryParse(topQueryMap['position'].toString()) ?? 0] =
-                'Top Result';
-          }
-          if (getMain['songs'] is Map && getMain['songs']['position'] != null) {
-            position[int.tryParse(getMain['songs']['position'].toString()) ??
-                0] = 'Songs';
-          }
-
-          switch (topQueryData[0]['type'] as String) {
-            case 'artist':
-              searchedTopQueryList = await FormatResponse.formatAlbumResponse(
-                topQueryData,
-                'artist',
-              );
-              break;
-            case 'album':
-              searchedTopQueryList = await FormatResponse.formatAlbumResponse(
-                topQueryData,
-                'album',
-              );
-              break;
-            case 'playlist':
-              searchedTopQueryList = await FormatResponse.formatAlbumResponse(
-                topQueryData,
-                'playlist',
-              );
-              break;
-            default:
-              break;
-          }
-          if (searchedTopQueryList.isNotEmpty) {
-            result['Top Result'] = searchedTopQueryList;
-          }
-        } else {
-          if (topQueryMap['position'] != null) {
-            position[int.tryParse(topQueryMap['position'].toString()) ?? 0] =
-                'Songs';
-          } else if (getMain['songs'] is Map &&
-              getMain['songs']['position'] != null) {
-            position[int.tryParse(getMain['songs']['position'].toString()) ??
-                0] = 'Songs';
-          }
+        if (topQueryMap['position'] != null) {
+          position[int.tryParse(topQueryMap['position'].toString()) ?? 0] =
+              'Top Result';
         }
-      } else if (getMain['songs'] is Map &&
-          getMain['songs']['position'] != null) {
-        position[int.tryParse(getMain['songs']['position'].toString()) ?? 0] =
-            'Songs';
+
+        List formattedTopRes = [];
+        if (type == 'song') {
+          formattedTopRes = await FormatResponse.formatSongsResponse(
+            topQueryData,
+            'song',
+          );
+        } else {
+          formattedTopRes = await FormatResponse.formatAlbumResponse(
+            topQueryData,
+            type,
+          );
+        }
+
+        if (formattedTopRes.isNotEmpty) {
+          result['Top Result'] = formattedTopRes;
+        }
+      }
+
+      // 5. Handle Songs from Autocomplete
+      if (getMain['songs'] is Map &&
+          (getMain['songs']['data'] as List?)?.isNotEmpty == true) {
+        final Map songsMap = getMain['songs'] as Map;
+        final List songsData = songsMap['data'] as List;
+        
+        final List formattedSongs = await FormatResponse.formatSongsResponse(
+          songsData,
+          'song',
+        );
+        
+        if (formattedSongs.isNotEmpty) {
+          result['Songs'] = formattedSongs;
+        }
+        
+        if (songsMap['position'] != null) {
+          position[int.tryParse(songsMap['position'].toString()) ?? 0] =
+              'Songs';
+        }
       }
     }
     return [result, position];
@@ -619,6 +614,7 @@ class SaavnAPI {
     return List.empty();
   }
 
+  @override
   Future<Map> fetchSongDetails(String songId) async {
     final String params = 'pids=$songId&${endpoints["songDetails"]}';
     try {
@@ -633,5 +629,19 @@ class SaavnAPI {
       log('Error in fetchSongDetails: $e');
     }
     return {};
+  }
+
+  Future<List<String>> getSearchSuggestions(String query) async {
+    final String params = "__call=content.getSearchQuote&query=$query";
+    try {
+      final res = await getResponse(params, useV4: false);
+      if (res.statusCode == 200) {
+        final List data = json.decode(res.body) as List;
+        return data.map((e) => e.toString()).toList();
+      }
+    } catch (e) {
+      log('Error in getSearchSuggestions: $e');
+    }
+    return [];
   }
 }

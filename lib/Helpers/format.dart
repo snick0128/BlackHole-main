@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:developer';
 import 'dart:typed_data';
-import 'package:soul/APIs/api.dart';
+import 'package:soul/APIs/api_selector.dart';
 import 'package:soul/Helpers/extensions.dart';
 import 'package:dart_des/dart_des.dart';
 import 'package:hive/hive.dart';
@@ -25,6 +25,7 @@ class FormatResponse {
   ) async {
     final List searchedList = [];
     for (int i = 0; i < responseList.length; i++) {
+      if (responseList[i] is! Map) continue;
       Map? response;
       switch (type) {
         case 'song':
@@ -111,6 +112,7 @@ class FormatResponse {
             .replaceAll('50x50', '500x500')
             .replaceAll('http:', 'https:'),
         'perma_url': response['perma_url'],
+        'playCount': response['more_info']?['play_count'],
         'url': decode(response['more_info']['encrypted_media_url'].toString()),
       };
       // Hive.box('cache').put(response['id'].toString(), info);
@@ -181,6 +183,7 @@ class FormatResponse {
             .replaceAll('50x50', '500x500')
             .replaceAll('http:', 'https:'),
         'perma_url': response['perma_url'],
+        'playCount': response['play_count'],
         'url': decode(response['encrypted_media_url'].toString())
       };
     } catch (e) {
@@ -551,6 +554,7 @@ class FormatResponse {
   }) async {
     if (list.isNotEmpty) {
       for (int i = 0; i < list.length; i++) {
+        if (list[i] is! Map) continue;
         final Map item = list[i] as Map;
         if (item['type'] == 'song') {
           if (item['mini_obj'] as bool? ?? false) {

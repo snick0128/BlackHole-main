@@ -307,7 +307,15 @@ class _DownloadsState extends State<Downloads>
               child: Scaffold(
                 backgroundColor: Colors.transparent,
                 appBar: AppBar(
-                  title: Text(AppLocalizations.of(context)!.downs),
+                  title: Text(
+                    AppLocalizations.of(context)!.downs,
+                    style: const TextStyle(
+                      fontSize: 24,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.5,
+                      color: Colors.white,
+                    ),
+                  ),
                   centerTitle: true,
                   backgroundColor:
                       Colors.transparent,

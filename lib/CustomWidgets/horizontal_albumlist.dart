@@ -62,7 +62,7 @@ class HorizontalAlbumsList extends StatelessWidget {
       child: ListView.builder(
         physics: const BouncingScrollPhysics(),
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
         itemCount: songsList.length,
         itemBuilder: (context, index) {
           final Map item = songsList[index] as Map;

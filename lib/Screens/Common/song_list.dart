@@ -1,4 +1,4 @@
-import 'package:soul/APIs/api.dart';
+import 'package:soul/APIs/api_selector.dart';
 import 'package:soul/CustomWidgets/bouncy_sliver_scroll_view.dart';
 import 'package:soul/CustomWidgets/copy_clipboard.dart';
 import 'package:soul/CustomWidgets/download_button.dart';

@@ -1,5 +1,5 @@
 import 'package:app_links/app_links.dart';
-import 'package:soul/APIs/api.dart';
+import 'package:soul/APIs/api_selector.dart';
 import 'package:soul/APIs/spotify_api.dart';
 import 'package:soul/CustomWidgets/gradient_containers.dart';
 import 'package:soul/CustomWidgets/miniplayer.dart';

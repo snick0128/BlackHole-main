@@ -1,12 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:developer';
+import 'dart:math' as math;
 import 'dart:io' if (dart.library.html) 'package:soul/Helpers/platform_stub.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:soul/Helpers/web_helper.dart';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
-import 'package:soul/APIs/api.dart';
+import 'package:soul/APIs/api_selector.dart';
 import 'package:soul/Helpers/mediaitem_converter.dart';
 import 'package:soul/Screens/Player/audioplayer.dart';
 import 'package:soul/Services/audio_handler_types.dart';
@@ -24,6 +26,8 @@ class AudioPlayerHandlerImpl extends BaseAudioHandler
   bool loadStart = true;
   bool useDown = true;
   AndroidEqualizerParameters? _equalizerParams;
+  bool _isExtending = false;
+  final Set<String> _recentIds = {};
 
   late AudioPlayer? _player;
   late String preferredQuality;
@@ -75,12 +79,23 @@ class AudioPlayerHandlerImpl extends BaseAudioHandler
         : currentIndex;
   }
 
+  final BehaviorSubject<List<MediaItem>> _relatedPoolSubject =
+      BehaviorSubject.seeded(<MediaItem>[]);
+  @override
+  Stream<List<MediaItem>> get relatedPool => _relatedPoolSubject.stream;
+
+  // Track the ID of the song for which we last generated recommendations
+  String? _lastRecoId;
+
+  // Persistence listener
+  StreamSubscription? _queueSubscription;
+
   @override
   Stream<QueueState> get queueState =>
-      Rx.combineLatest3<List<MediaItem>, PlaybackState, List<int>, QueueState>(
+      Rx.combineLatest3<List<MediaItem>, PlaybackState, List<int>?, QueueState>(
         queue,
         playbackState,
-        _player!.shuffleIndicesStream.whereType<List<int>>(),
+        _player!.shuffleIndicesStream,
         (queue, playbackState, shuffleIndices) => QueueState(
           queue,
           playbackState.queueIndex,
@@ -114,12 +129,17 @@ class AudioPlayerHandlerImpl extends BaseAudioHandler
         .toString();
     resetOnSkip =
         Hive.box('settings').get('resetOnSkip', defaultValue: false) as bool;
-    // cacheSong =
-    //     Hive.box('settings').get('cacheSong', defaultValue: false) as bool;
     recommend =
         Hive.box('settings').get('autoplay', defaultValue: true) as bool;
     loadStart =
         Hive.box('settings').get('loadStart', defaultValue: true) as bool;
+
+    // Persist queue on every change (debounced for efficiency)
+    _queueSubscription = queue
+        .debounceTime(const Duration(seconds: 1))
+        .listen((q) {
+      addLastQueue(q);
+    });
 
     mediaItem.whereType<MediaItem>().listen((item) {
       if (count != null) {
@@ -134,32 +154,23 @@ class AudioPlayerHandlerImpl extends BaseAudioHandler
           item.genre != 'YouTube') {
         addRecentlyPlayed(item);
         _recentSubject.add([item]);
+        _recentIds.add(item.id);
+        if (_recentIds.length > 100) _recentIds.remove(_recentIds.first);
+        
+        // Trigger related engine for the new song
+        _generateRelated(item);
+        
+        // Proactively check queue health
+        _ensureQueueExtended();
+      }
+    });
 
-        if (recommend && item.extras!['autoplay'] as bool) {
-          Future.delayed(const Duration(seconds: 1), () async {
-            final List<MediaItem> mediaQueue = queue.value;
-            final int index = mediaQueue.indexOf(item);
-            final int queueLength = mediaQueue.length;
-            if (queueLength - index > 2) {
-              await Future.delayed(const Duration(seconds: 10), () {});
-            }
-            if (item == mediaItem.value) {
-              final List value = await SaavnAPI().getReco(item.id);
-              value.shuffle();
-              // final List value = await SaavnAPI().getRadioSongs(
-              //     stationId: stationId!, count: queueLength - index - 20);
-
-              for (int i = 0; i < value.length; i++) {
-                final element = MediaItemConverter.mapToMediaItem(
-                  value[i] as Map,
-                  addedByAutoplay: true,
-                );
-                if (!mediaQueue.contains(element)) {
-                  addQueueItem(element);
-                }
-              }
-            }
-          });
+    // Monitor position to trigger extension if we skip to near the end
+    _player!.positionStream.listen((pos) {
+      final total = _player!.duration;
+      if (total != null && total.inSeconds > 0) {
+        if (total.inSeconds - pos.inSeconds < 30) {
+          _ensureQueueExtended();
         }
       }
     });
@@ -180,9 +191,7 @@ class AudioPlayerHandlerImpl extends BaseAudioHandler
           : null;
     }).whereType<MediaItem>().distinct().listen(mediaItem.add);
 
-    // Propagate all events from the audio player to AudioService clients.
     _player!.playbackEventStream.listen(_broadcastState);
-
     _player!.shuffleModeEnabledStream
         .listen((enabled) => _broadcastState(_player!.playbackEvent));
 
@@ -191,26 +200,29 @@ class AudioPlayerHandlerImpl extends BaseAudioHandler
 
     _player!.processingStateStream.listen((state) async {
       if (state == ProcessingState.completed) {
-        if (recommend && mediaItem.value != null) {
-          final List value = await SaavnAPI().getReco(mediaItem.value!.id);
-          if (value.isNotEmpty) {
-            final List<MediaItem> mediaItems = value
-                .map((e) => MediaItemConverter.mapToMediaItem(e as Map,
-                    addedByAutoplay: true))
-                .toList();
-            await addQueueItems(mediaItems);
-            // Skip to the first newly added item and play
-            final newIndex = queue.value.length - mediaItems.length;
-            await skipToQueueItem(newIndex);
+        final currentQueue = queue.value;
+        final currentIndex = _player!.currentIndex ?? 0;
+        
+        if (currentIndex < currentQueue.length - 1) {
+          if (kIsWeb) {
+            await skipToNext();
             play();
-            return;
           }
+        } else {
+          if (recommend) {
+            await _ensureQueueExtended(force: true);
+            if (queue.value.length > currentQueue.length) {
+              await skipToNext();
+              play();
+              return;
+            }
+          }
+          stop();
+          _player!.seek(Duration.zero, index: 0);
         }
-        stop();
-        _player!.seek(Duration.zero, index: 0);
       }
     });
-    // Broadcast the current queue.
+
     _effectiveSequence
         .map(
           (sequence) =>
@@ -222,12 +234,6 @@ class AudioPlayerHandlerImpl extends BaseAudioHandler
       final List lastQueueList = await Hive.box('cache')
           .get('lastQueue', defaultValue: [])?.toList() as List;
 
-      // final int lastIndex =
-      //     await Hive.box('cache').get('lastIndex', defaultValue: 0) as int;
-
-      // final int lastPos =
-      //     await Hive.box('cache').get('lastPos', defaultValue: 0) as int;
-
       final List<MediaItem> lastQueue = lastQueueList
           .map((e) => MediaItemConverter.mapToMediaItem(e as Map))
           .toList();
@@ -235,24 +241,99 @@ class AudioPlayerHandlerImpl extends BaseAudioHandler
         await _player!.setAudioSource(_playlist, preload: false);
       } else {
         await _playlist.addAll(_itemsToSources(lastQueue));
-        await _player!.setAudioSource(
-          _playlist,
-          // commented out due to some bug in audio_service which causes app to freeze
-
-          // initialIndex: lastIndex,
-          // initialPosition: Duration(seconds: lastPos),
-        );
+        await _player!.setAudioSource(_playlist);
       }
     } else {
       await _player!.setAudioSource(_playlist, preload: false);
     }
   }
 
+  /// RELATED ENGINE: Generates a pool of contextually aware recommendations
+  Future<void> _generateRelated(MediaItem item) async {
+    if (_lastRecoId == item.id) return;
+    _lastRecoId = item.id;
+
+    try {
+      final List<MediaItem> newRelated = [];
+      final Set<String> seenIds = _relatedPoolSubject.value.map((e) => e.id).toSet();
+      seenIds.addAll(queue.value.map((e) => e.id));
+
+      // Strategy: 50% vibe (getReco), 30% same artist, 15% same album, 5% discovery
+      
+      // 1. Vibe (getReco) - 50%
+      final List vibeReco = await SaavnAPI().getReco(item.id);
+      newRelated.addAll(vibeReco
+          .take(10)
+          .map((e) => MediaItemConverter.mapToMediaItem(e as Map, addedByAutoplay: true))
+          .where((e) => !seenIds.contains(e.id)));
+      
+      // 2. Artist top songs - 30%
+      if (item.extras?['artist_token'] != null) {
+        final Map artistRes = await SaavnAPI().getSongFromToken(item.extras!['artist_token'].toString(), 'artist', n: 6);
+        final List artistSongs = artistRes['songs'] as List? ?? [];
+        newRelated.addAll(artistSongs
+            .map((e) => MediaItemConverter.mapToMediaItem(e as Map, addedByAutoplay: true))
+            .where((e) => !seenIds.contains(e.id)));
+      }
+
+      // 3. Album songs - 15%
+      if (item.extras?['album_id'] != null) {
+        final Map albumRes = await SaavnAPI().fetchAlbumSongs(item.extras!['album_id'].toString());
+        final List albumSongs = albumRes['songs'] as List? ?? [];
+        newRelated.addAll(albumSongs
+            .take(3)
+            .map((e) => MediaItemConverter.mapToMediaItem(e as Map, addedByAutoplay: true))
+            .where((e) => !seenIds.contains(e.id)));
+      }
+
+      // 4. Discovery (Top Searches / Trending) - 5%
+      final List<String> topSearches = await SaavnAPI().getTopSearches();
+      if (topSearches.isNotEmpty) {
+        final String query = topSearches[math.Random().nextInt(topSearches.length)];
+        final Map searchRes = await SaavnAPI().fetchSongSearchResults(searchQuery: query, count: 2);
+        final List searchSongs = searchRes['songs'] as List? ?? [];
+        newRelated.addAll(searchSongs
+             .map((e) => MediaItemConverter.mapToMediaItem(e as Map, addedByAutoplay: true))
+             .where((e) => !seenIds.contains(e.id)));
+      }
+
+      if (newRelated.isNotEmpty) {
+        // Shuffle the new batch internally to maintain variety
+        newRelated.shuffle();
+        
+        final List<MediaItem> currentPool = List.from(_relatedPoolSubject.value);
+        currentPool.addAll(newRelated);
+        
+        // Use a Set to strictly maintain uniqueness across the whole pool
+        final Set<String> poolIds = {};
+        final List<MediaItem> uniquePool = [];
+        for (var item in currentPool.reversed) {
+          if (!poolIds.contains(item.id)) {
+            uniquePool.insert(0, item);
+            poolIds.add(item.id);
+          }
+        }
+        
+        // Maintain a healthy pool size (e.g., 50 items)
+        if (uniquePool.length > 50) {
+          uniquePool.removeRange(0, uniquePool.length - 50);
+        }
+        
+        _relatedPoolSubject.add(uniquePool);
+        log('Related Engine: Updated related pool. Total: ${uniquePool.length}');
+      }
+    } catch (e) {
+      log('Related Engine Error: $e');
+    }
+  }
+
   AudioSource _itemToSource(MediaItem mediaItem) {
     AudioSource audioSource;
-    if (mediaItem.artUri.toString().startsWith('file:')) {
-      audioSource =
-          AudioSource.uri(Uri.file(mediaItem.extras!['url'].toString()));
+    final String url = mediaItem.extras?['url']?.toString() ?? '';
+    final String artUri = mediaItem.artUri?.toString() ?? '';
+
+    if (artUri.startsWith('file:')) {
+      audioSource = AudioSource.uri(Uri.file(url));
     } else {
       if (downloadsBox.containsKey(mediaItem.id) && useDown) {
         audioSource = AudioSource.uri(
@@ -261,26 +342,20 @@ class AudioPlayerHandlerImpl extends BaseAudioHandler
           ),
         );
       } else {
-        // if (cacheSong) {
-        //   _audioSource = LockCachingAudioSource(
-        //     Uri.parse(
-        //       mediaItem.extras!['url'].toString().replaceAll(
-        //             '_96.',
-        //             "_${preferredQuality.replaceAll(' kbps', '')}.",
-        //           ),
-        //     ),
-        //   );
-        // } else {
-        String urlString = mediaItem.extras!['url'].toString().replaceAll(
-              '_96.',
-              "_${preferredQuality.replaceAll(' kbps', '')}.",
-            );
-        Uri uri = Uri.parse(urlString);
-        if (kIsWeb) {
-          uri = WebHelper.getProxiedUri(uri);
+        if (url.isEmpty || url == 'null') {
+          // Fallback for missing URL to prevent crash
+          audioSource = AudioSource.uri(Uri.parse('about:blank'));
+        } else {
+          String urlString = url.replaceAll(
+            '_96.',
+            "_${preferredQuality.replaceAll(' kbps', '')}.",
+          );
+          Uri uri = Uri.parse(urlString);
+          if (kIsWeb) {
+            uri = WebHelper.getProxiedUri(uri);
+          }
+          audioSource = AudioSource.uri(uri);
         }
-        audioSource = AudioSource.uri(uri);
-        // }
       }
     }
 
@@ -292,8 +367,6 @@ class AudioPlayerHandlerImpl extends BaseAudioHandler
     preferredQuality = Hive.box('settings')
         .get('streamingQuality', defaultValue: '96 kbps')
         .toString();
-    // cacheSong =
-    //     Hive.box('settings').get('cacheSong', defaultValue: false) as bool;
     useDown = Hive.box('settings').get('useDown', defaultValue: true) as bool;
     return mediaItems.map(_itemToSource).toList();
   }
@@ -305,6 +378,7 @@ class AudioPlayerHandlerImpl extends BaseAudioHandler
     if (stopForegroundService) {
       await stop();
     }
+    _queueSubscription?.cancel();
   }
 
   @override
@@ -338,7 +412,7 @@ class AudioPlayerHandlerImpl extends BaseAudioHandler
   Future<void> startService() async {
     final bool withPipeline =
         Hive.box('settings').get('supportEq', defaultValue: false) as bool;
-    if (withPipeline && Platform.isAndroid) {
+    if (withPipeline && !kIsWeb && Platform.isAndroid) {
       final AudioPipeline pipeline = AudioPipeline(
         androidAudioEffects: [
           _equalizer,
@@ -390,40 +464,38 @@ class AudioPlayerHandlerImpl extends BaseAudioHandler
 
   @override
   Future<void> updateQueue(List<MediaItem> newQueue) async {
-    await _playlist.clear();
-    await _playlist.addAll(_itemsToSources(newQueue));
+    if (newQueue.isEmpty) {
+      await _playlist.clear();
+      return;
+    }
+    
+    // Web Stability: Instead of clear() which causes hangs/null errors on Web,
+    // we use a more stable replacement strategy.
+    final List<AudioSource> newSources = _itemsToSources(newQueue);
+    final int oldLength = _playlist.length;
+    
+    await _playlist.addAll(newSources);
+    if (oldLength > 0) {
+      await _playlist.removeRange(0, oldLength);
+    }
+    
     addLastQueue(newQueue);
-    // stationId = '';
-    // stationNames = newQueue.map((e) => e.id).toList();
-    // SaavnAPI()
-    //     .createRadio(names: stationNames, stationType: stationType)
-    //     .then((value) async {
-    //   stationId = value;
-    //   final List songsList = await SaavnAPI()
-    //       .getRadioSongs(stationId: stationId!, count: 20 - newQueue.length);
-
-    //   for (int i = 0; i < songsList.length; i++) {
-    //     final element = MediaItemConverter.mapToMediaItem(
-    //       songsList[i] as Map,
-    //       addedByAutoplay: true,
-    //     );
-    //     if (!queue.value.contains(element)) {
-    //       addQueueItem(element);
-    //     }
-    //   }
-    // });
   }
 
   @override
   Future<void> updateMediaItem(MediaItem mediaItem) async {
     final index = queue.value.indexWhere((item) => item.id == mediaItem.id);
-    _mediaItemExpando[_player!.sequence![index]] = mediaItem;
+    if (index != -1) {
+      _mediaItemExpando[_player!.sequence![index]] = mediaItem;
+    }
   }
 
   @override
   Future<void> removeQueueItem(MediaItem mediaItem) async {
     final index = queue.value.indexOf(mediaItem);
-    await _playlist.removeAt(index);
+    if (index != -1) {
+      await _playlist.removeAt(index);
+    }
   }
 
   @override
@@ -432,12 +504,53 @@ class AudioPlayerHandlerImpl extends BaseAudioHandler
   }
 
   @override
-  Future<void> moveQueueItem(int currentIndex, int newIndex) async {
-    await _playlist.move(currentIndex, newIndex);
+  Future<void> moveQueueItem(int oldIndex, int newIndex) async {
+    final int? currentIndex = _player?.currentIndex;
+    final String? currentId = mediaItem.value?.id;
+
+    if (_player!.shuffleModeEnabled) {
+      final List<MediaItem> currentView = List.from(queue.value);
+      if (oldIndex < 0 || oldIndex >= currentView.length) return;
+      
+      final item = currentView.removeAt(oldIndex);
+      final safeNewIndex = newIndex.clamp(0, currentView.length);
+      currentView.insert(safeNewIndex, item);
+      
+      // Update data source with the new flattened order
+      // Using the new stable updateQueue which prevents Web crashes
+      await updateQueue(currentView);
+      
+      // Turn off shuffle mode to maintain the new authoritative order
+      await setShuffleMode(AudioServiceShuffleMode.none);
+      
+      // Continuity: If we were playing a song, seek to its new position
+      if (currentId != null) {
+        final newPos = currentView.indexWhere((e) => e.id == currentId);
+        if (newPos != -1 && newPos != _player?.currentIndex) {
+          await _player?.seek(Duration.zero, index: newPos);
+        }
+      }
+    } else {
+      if (oldIndex < 0 || oldIndex >= _playlist.length) return;
+      final safeNewIndex = newIndex.clamp(0, _playlist.length);
+      
+      await _playlist.move(oldIndex, safeNewIndex);
+      
+      // Continuity fix for non-shuffle mode:
+      // If the current song was moved, seek to its new index to keep playing it.
+      if (oldIndex == currentIndex && safeNewIndex != oldIndex) {
+        await _player?.seek(Duration.zero, index: safeNewIndex);
+      }
+    }
   }
 
   @override
-  Future<void> skipToNext() => _player!.seekToNext();
+  Future<void> skipToNext() async {
+    await _player!.seekToNext();
+    if (kIsWeb) {
+      play();
+    }
+  }
 
   @override
   Future<void> skipToPrevious() async {
@@ -471,8 +584,6 @@ class AudioPlayerHandlerImpl extends BaseAudioHandler
   @override
   Future<void> pause() async {
     _player!.pause();
-    // await Hive.box('cache').put('lastIndex', _player!.currentIndex);
-    // await Hive.box('cache').put('lastPos', _player!.position.inSeconds);
   }
 
   @override
@@ -481,11 +592,6 @@ class AudioPlayerHandlerImpl extends BaseAudioHandler
   @override
   Future<void> stop() async {
     await _player!.stop();
-    await playbackState.firstWhere(
-      (state) => state.processingState == AudioProcessingState.idle,
-    );
-    // await Hive.box('cache').put('lastIndex', _player!.currentIndex);
-    // await Hive.box('cache').put('lastPos', _player!.position.inSeconds);
   }
 
   @override
@@ -511,7 +617,7 @@ class AudioPlayerHandlerImpl extends BaseAudioHandler
     if (name == 'setBandGain') {
       final bandIdx = extras!['band'] as int;
       final gain = extras['gain'] as double;
-      _equalizerParams!.bands[bandIdx].setGain(gain);
+      _equalizerParams?.bands[bandIdx].setGain(gain);
     }
 
     if (name == 'setEqualizer') {
@@ -622,7 +728,6 @@ class AudioPlayerHandlerImpl extends BaseAudioHandler
     }
   }
 
-  /// Broadcasts the current state to all clients.
   void _broadcastState(PlaybackEvent event) {
     final playing = _player!.playing;
     final queueIndex = getQueueIndex(
@@ -658,5 +763,46 @@ class AudioPlayerHandlerImpl extends BaseAudioHandler
         queueIndex: queueIndex,
       ),
     );
+  }
+
+  /// CONTINUOUS PLAYBACK ENGINE: Auto-extends the queue from the Related Pool
+  Future<void> _ensureQueueExtended({bool force = false}) async {
+    if (!recommend || _isExtending) return;
+
+    final List<MediaItem> currentQueue = queue.value;
+    final int currentIndex = _player!.currentIndex ?? 0;
+    
+    // Threshold: Extend if less than 3 tracks remain or if forced (completed state)
+    if (!force && (currentQueue.length - currentIndex > 3)) return;
+
+    _isExtending = true;
+    try {
+      final List<MediaItem> pool = _relatedPoolSubject.value;
+      if (pool.isEmpty) {
+        // Fallback: If pool is empty, generate some immediately
+        final MediaItem? currentItem = mediaItem.value;
+        if (currentItem != null) await _generateRelated(currentItem);
+      }
+
+      final List<MediaItem> freshPool = _relatedPoolSubject.value;
+      if (freshPool.isEmpty) return;
+
+      // Filter out items already in queue
+      final Set<String> queueIds = currentQueue.map((e) => e.id).toSet();
+      final List<MediaItem> candidates = freshPool.where((item) => !queueIds.contains(item.id)).toList();
+
+      if (candidates.isNotEmpty) {
+        // Take up to 10 items from pool
+        final int toTake = candidates.length > 10 ? 10 : candidates.length;
+        final List<MediaItem> toAppend = candidates.take(toTake).toList();
+        
+        await addQueueItems(toAppend);
+        log('Playback Engine: Auto-extended queue with ${toAppend.length} items from related pool.');
+      }
+    } catch (e) {
+      log('Playback Engine Error: $e');
+    } finally {
+      _isExtending = false;
+    }
   }
 }

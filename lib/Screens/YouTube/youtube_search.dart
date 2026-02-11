@@ -123,9 +123,9 @@ class _YouTubeSearchPageState extends State<YouTubeSearchPage> {
                                   shrinkWrap: true,
                                   padding: const EdgeInsets.fromLTRB(
                                     15,
-                                    80,
+                                    10,
                                     15,
-                                    0,
+                                    25,
                                   ),
                                   itemBuilder: (context, index) {
                                     final Widget thumbnailWidget = Card(

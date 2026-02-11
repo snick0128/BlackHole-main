@@ -1,5 +1,9 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'dart:convert';
+import 'dart:developer';
+import 'package:soul/Helpers/web_utils.dart';
+import 'package:http/http.dart' as http;
 
 import 'package:soul/Helpers/config.dart';
 import 'package:soul/Helpers/route_handler.dart';
@@ -28,10 +32,49 @@ import 'package:soul/Services/audio_service.dart';
 import 'package:flutter_displaymode/flutter_displaymode.dart';
 import 'package:path_provider/path_provider.dart' if (dart.library.html) 'package:soul/Helpers/platform_stub.dart';
 
+const String APP_VERSION = '2024.02.10.01';
+
+Future<void> _checkWebUpdate() async {
+  if (!kIsWeb) return;
+  
+  // Skip check on local development to avoid infinite loops
+  final String hostname = WebUtils.hostname;
+  if (hostname == 'localhost' || hostname == '127.0.0.1') {
+    log('Local development detected ($hostname). Skipping web update check.');
+    return;
+  }
+
+  try {
+    // Fetch version.json with no-cache headers
+    final response = await http.get(
+      Uri.parse('/version.json?v=${DateTime.now().millisecondsSinceEpoch}'),
+      headers: {
+        'Cache-Control': 'no-cache, no-store, must-revalidate',
+        'Pragma': 'no-cache',
+        'Expires': '0',
+      },
+    );
+
+    if (response.statusCode == 200) {
+      final Map<String, dynamic> data = jsonDecode(response.body);
+      final String? serverVersion = data['version'];
+      
+      if (serverVersion != null && serverVersion != APP_VERSION) {
+        log('New version detected ($serverVersion). Current: $APP_VERSION. Triggering hard reload...');
+        // Perform hard reload using JS
+        WebUtils.hardReload();
+      }
+    }
+  } catch (e) {
+    log('Failed to check for web update: $e');
+  }
+}
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   
   if (kIsWeb) {
+    await _checkWebUpdate();
     await Hive.initFlutter();
   } else {
     await Hive.initFlutter(Platform.isWindows || Platform.isLinux || Platform.isMacOS ? 'Soul' : null);

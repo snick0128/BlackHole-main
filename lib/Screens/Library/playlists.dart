@@ -41,6 +41,12 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
               appBar: AppBar(
                 title: Text(
                   AppLocalizations.of(context)!.playlists,
+                  style: const TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.5,
+                    color: Colors.white,
+                  ),
                 ),
                 centerTitle: true,
                 backgroundColor: Colors.transparent,
@@ -50,16 +56,7 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                     icon: const Icon(Icons.search_rounded),
                     tooltip: AppLocalizations.of(context)!.search,
                     onPressed: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => SearchPage(
-                            query: '',
-                            fromHome: false,
-                            autofocus: true,
-                          ),
-                        ),
-                      );
+                      SearchPage.open(context, autofocus: true);
                     },
                   ),
                 ],
@@ -69,8 +66,12 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const SizedBox(height: 5),
+                    const SizedBox(height: 8),
                     ListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 6,
+                      ),
                       title: Text(
                         AppLocalizations.of(context)!.createPlaylist,
                         style: const TextStyle(
@@ -112,6 +113,10 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                       },
                     ),
                     ListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 6,
+                      ),
                       title: Text(
                         AppLocalizations.of(context)!.importPlaylist,
                         style: TextStyle(
@@ -138,6 +143,10 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                     ),
                     if (playlistNames.length > 1)
                       ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 6,
+                        ),
                         title: Text(
                           AppLocalizations.of(context)!.mergePlaylists,
                           style: TextStyle(color: Colors.white),
@@ -435,6 +444,10 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                                     name
                                 : name;
                             return ListTile(
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 6,
+                              ),
                               leading: (playlistDetails[name] == null ||
                                       playlistDetails[name]['imagesList'] ==
                                           null ||

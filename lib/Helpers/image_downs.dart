@@ -2,7 +2,7 @@
 
 // import 'dart:io';
 
-// import 'package:blackhole/APIs/api.dart';
+// import 'package:blackhole/APIs/api_selector.dart';
 // import 'package:http/http.dart';
 
 // Future<void> getArtistImage({

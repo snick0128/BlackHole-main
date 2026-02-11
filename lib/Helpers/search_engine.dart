@@ -69,11 +69,14 @@ class MusicSearchEngine {
     if (q.isEmpty) return 0;
 
     // 1. Title relevance (dominant)
-    if (title == q) {
-      score += 150;
-    } else if (title.startsWith(q)) {
+    String cleanTitle = title.split('(').first.trim();
+    String cleanQ = q.split('(').first.trim();
+
+    if (title == q || cleanTitle == cleanQ) {
+      score += 200; 
+    } else if (title.startsWith(q) || cleanTitle.startsWith(cleanQ)) {
       score += 110;
-    } else if (title.contains(q)) {
+    } else if (title.contains(q) || cleanTitle.contains(cleanQ)) {
       score += 80;
     } else {
       score += (FuzzySearchHelper
@@ -81,21 +84,33 @@ class MusicSearchEngine {
               .toInt();
     }
 
-    // 2. Artist relevance (generic, no bias)
+    // 2. Artist relevance
     if (artist.contains(q)) {
-      score += 40;
+      score += 50;
     }
 
-    // 3. Album relevance (minor)
+    // 3. Album relevance
     if (album == q) {
-      score += 15;
+      score += 20;
     }
 
-    // 4. Popularity (tie-breaker only)
-    final playCount =
-        int.tryParse(song['playCount']?.toString() ?? '0') ?? 0;
-    if (playCount > 0) {
-      score += (log(playCount + 1) / log(10)).toInt();
+    // 4. Popularity (Stronger tie-breaker)
+    final rawPlay = song['playCount']?.toString().toUpperCase() ?? '0';
+    double playValue = 0;
+    
+    if (rawPlay.endsWith('B')) {
+      playValue = (double.tryParse(rawPlay.replaceAll('B', '').replaceAll(',', '')) ?? 0) * 1000000000;
+    } else if (rawPlay.endsWith('M')) {
+      playValue = (double.tryParse(rawPlay.replaceAll('M', '').replaceAll(',', '')) ?? 0) * 1000000;
+    } else if (rawPlay.endsWith('K')) {
+      playValue = (double.tryParse(rawPlay.replaceAll('K', '').replaceAll(',', '')) ?? 0) * 1000;
+    } else {
+      playValue = double.tryParse(rawPlay.replaceAll(',', '')) ?? 0;
+    }
+
+    if (playValue > 0) {
+      // Use log10 for scaling popularity
+      score += (log(playValue + 1) / log(10) * 2.0).toInt();
     }
 
     return score;
@@ -174,7 +189,7 @@ class MusicSearchEngine {
           scoreSong(b, query).compareTo(scoreSong(a, query))
         );
 
-      ranked['Songs'] = rankedSongs.take(15).toList();
+      ranked['Songs'] = rankedSongs.take(30).toList();
     }
 
     /* ---------- STRONG SONG INTENT ---------- */

@@ -1,4 +1,5 @@
-import 'package:soul/APIs/api.dart';
+import 'dart:developer';
+import 'package:soul/APIs/api_selector.dart';
 import 'package:soul/CustomWidgets/copy_clipboard.dart';
 import 'package:soul/CustomWidgets/download_button.dart';
 import 'package:soul/CustomWidgets/empty_screen.dart';
@@ -22,14 +23,34 @@ import 'package:flutter/rendering.dart';
 import 'package:soul/generated/app_localizations.dart';
 import 'package:hive/hive.dart';
 import 'package:flutter/cupertino.dart';
+import 'dart:io';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 import 'package:soul/Helpers/search_engine.dart';
+import 'package:soul/Helpers/search_controller.dart' as search_ctrl;
+import 'package:soul/Helpers/search_repository.dart';
 import 'package:url_launcher/url_launcher.dart';
 class SearchPage extends StatefulWidget {
   final String query;
   final bool fromHome;
   final bool autofocus;
   final VoidCallback? onBack;
+  static void open(BuildContext context, {String query = '', bool autofocus = false}) {
+    Navigator.push(
+      context,
+      PageRouteBuilder(
+        opaque: false,
+        pageBuilder: (context, animation, secondaryAnimation) => SearchPage(
+          query: query,
+          fromHome: false,
+          autofocus: autofocus,
+        ),
+        transitionsBuilder: (context, animation, secondaryAnimation, child) {
+          return FadeTransition(opacity: animation, child: child);
+        },
+      ),
+    );
+  }
+
   const SearchPage({
     super.key,
     required this.query,
@@ -43,15 +64,11 @@ class SearchPage extends StatefulWidget {
 }
 
 class _SearchPageState extends State<SearchPage> {
-  String query = '';
   bool status = false;
-  Map searchedData = {};
   Map position = {};
-  List sortedKeys = [];
   final ValueNotifier<List<String>> topSearch = ValueNotifier<List<String>>(
     [],
   );
-  bool fetched = false;
   bool alertShown = false;
   bool albumFetched = false;
   bool? fromHome;
@@ -60,7 +77,9 @@ class _SearchPageState extends State<SearchPage> {
       Hive.box('settings').get('showHistory', defaultValue: true) as bool;
   bool liveSearch =
       Hive.box('settings').get('liveSearch', defaultValue: true) as bool;
-  List liveSuggestions = [];
+  final ScrollController _scrollController = ScrollController();
+  late final search_ctrl.SearchController _controller =
+      search_ctrl.SearchController(SearchRepository());
 
   final controller = TextEditingController();
 
@@ -77,15 +96,22 @@ class _SearchPageState extends State<SearchPage> {
   @override
   void initState() {
     controller.text = widget.query;
+    _controller.addListener(() {
+      if (mounted) setState(() {});
+    });
+    _scrollController.addListener(() {
+      if (_scrollController.position.pixels >=
+              _scrollController.position.maxScrollExtent - 200 &&
+          _controller.expandedSection != null &&
+          !_controller.loadingMore) {
+        _controller.loadMore();
+      }
+    });
     controller.addListener(() {
-      if (controller.text.trim().isEmpty) {
-        setState(() {
-          query = '';
-          status = false;
-          // fromHome = false; // Don't reset fromHome, logic might depend on it
-          searchedData = {};
-          fetched = false;
-        });
+      if (mounted) {
+        if (controller.text.trim().isEmpty) {
+          _controller.clear();
+        }
       }
     });
     super.initState();
@@ -94,128 +120,57 @@ class _SearchPageState extends State<SearchPage> {
   @override
   void dispose() {
     controller.dispose();
+    _scrollController.dispose();
+    _controller.dispose();
     super.dispose();
   }
 
-  Future<List> handleLiveSearch(String query) async {
-    if (query.trim().length < 2) return [];
-
-    try {
-      // 1. Fetch Songs via search.getResults (Targeted song search)
-      final songsRes = await SaavnAPI().fetchSongSearchResults(
-        searchQuery: query, 
-        count: 5,
-      );
-      final List<Map> songs = (songsRes['songs'] as List?)?.cast<Map>().toList() ?? [];
-
-      // 2. Fetch Metadata via autocomplete.get (Artists, Albums, Playlists)
-      final List<Map> metaRes = await SaavnAPI().fetchSearchResults(query);
-      final Map genericRes = metaRes[0];
-      
-      final List<Map> allItems = [];
-      allItems.addAll(songs);
-      if (genericRes.containsKey('Artists')) {
-        allItems.addAll((genericRes['Artists'] as List).cast<Map>());
-      }
-      if (genericRes.containsKey('Albums')) {
-        allItems.addAll((genericRes['Albums'] as List).cast<Map>());
-      }
-      if (genericRes.containsKey('Playlists')) {
-        allItems.addAll((genericRes['Playlists'] as List).cast<Map>());
-      }
-
-      // 3. Client-side scoring & filtering (Entity only)
-      final List<Map> scoredItems = [];
-      for (final item in allItems) {
-        final type = (item['type'] ?? 'song').toString().toLowerCase();
-        int score = 0;
-        if (type == 'song') {
-          score = MusicSearchEngine.scoreSong(item, query);
-        } else {
-          score = MusicSearchEngine.scoreMetadata(item, query, type);
-        }
-
-        // Suggestions = Results. Only high confidence entities.
-        if (score > 60) {
-          item['_score'] = score;
-          scoredItems.add(item);
-        }
-      }
-
-      // 4. Rank by confidence
-      scoredItems.sort((a, b) => (b['_score'] as int).compareTo(a['_score'] as int));
-      
-      return scoredItems.take(10).toList();
-    } catch (e) {
-      return [];
-    }
-  }
-
   Future<void> handleFullSearch(String submittedQuery) async {
-    setState(() {
-      query = submittedQuery;
-      fetched = false;
-      fromHome = false;
-      searchedData = {};
-    });
-
-    await fetchResults();
-  }
-
-  Future<void> fetchResults() async {
-    String currentQuery = query == '' ? widget.query : query;
-    if (currentQuery.trim().isEmpty) return;
-
-    // 1. Fetch Songs & Main Results (Multi-query fetch for robustness)
-    final expandedQueries = expandQuery(currentQuery);
-    List<Map> allSongs = [];
-
-    // Prioritize main query fetch
-    try {
-      final res = await SaavnAPI().fetchSongSearchResults(
-        searchQuery: currentQuery,
-        count: 20,
-      );
-      allSongs.addAll((res['songs'] as List?)?.cast<Map>() ?? []);
-    } catch (_) {}
-
-    // Fetch variants asynchronously if needed (limited for performance)
-    if (expandedQueries.length > 1) {
-      for (final q in expandedQueries.take(3)) {
-        if (q == currentQuery) continue;
-        try {
-          final res = await SaavnAPI().fetchSongSearchResults(
-            searchQuery: q,
-            count: 10,
-          );
-          allSongs.addAll((res['songs'] as List?)?.cast<Map>() ?? []);
-        } catch (_) {}
-      }
+    // 1. URL Detection & Redirection (Global search rule)
+    if (submittedQuery.contains('jiosaavn.com/song/')) {
+       _handleUrlSearch(submittedQuery);
+       return;
     }
 
-    final List<Map> songResults = allSongs;
+    // 2. Normalized navigation to Results mode
+    fromHome = false;
+    final String cleaned = submittedQuery.trim();
+    if (cleaned.isNotEmpty && !search.contains(cleaned)) {
+      search.insert(0, cleaned);
+      if (search.length > 10) {
+        search = search.sublist(0, 10);
+      }
+      Hive.box('settings').put('search', search);
+    }
+    await _controller.submit(submittedQuery);
+  }
 
-    // 2. Fetch Artists, Albums, Playlists via autocomplete
-    final List<Map> autocompleteResults = await SaavnAPI().fetchSearchResults(currentQuery);
-    Map genericResults = autocompleteResults[0];
-
-    // 3. Re-rank results using MusicSearchEngine
-    Map rawResults = {
-      'Songs': songResults,
-      if (genericResults.containsKey('Artists')) 'Artists': genericResults['Artists'],
-      if (genericResults.containsKey('Albums')) 'Albums': genericResults['Albums'],
-      if (genericResults.containsKey('Playlists')) 'Playlists': genericResults['Playlists'],
-    };
-
-    searchedData = MusicSearchEngine.rankResults(rawResults, currentQuery);
-    
-    // Define sorted UI order (Songs first if relevant)
-    sortedKeys = ['Top Result', 'Songs', 'Artists', 'Albums', 'Playlists']
-        .where((key) => searchedData.containsKey(key) && (searchedData[key] as List).isNotEmpty)
-        .toList();
-
-    fetched = true;
-    setState(() {});
+  Future<void> _handleUrlSearch(String url) async {
+    try {
+       final token = url.split('/').last;
+       if (token.isNotEmpty) {
+         final song = await SaavnAPI().getSongFromToken(token, 'song');
+         if (song['songs'] != null && (song['songs'] as List).isNotEmpty) {
+           if (!mounted) return;
+           Navigator.push(
+             context,
+             PageRouteBuilder(
+               opaque: false,
+               pageBuilder: (_, __, ___) => PlayScreen(
+                 songsList: song['songs'] as List,
+                 index: 0,
+                 offline: false,
+                 fromDownloads: false,
+                 fromMiniplayer: false,
+                 recommend: true,
+               ),
+             ),
+           );
+         }
+       }
+    } catch (e) {
+      log('Error handling URL search: $e');
+    }
   }
 
   Future<void> getTrendingSearch() async {
@@ -228,11 +183,30 @@ class _SearchPageState extends State<SearchPage> {
     fromHome ??= widget.fromHome;
     if (!status) {
       status = true;
-      fromHome! ? getTrendingSearch() : fetchResults();
+      getTrendingSearch();
+      if (widget.query.trim().isNotEmpty) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _controller.submit(widget.query);
+        });
+      }
     }
-    return GradientContainer(
-      child: SafeArea(
-        top: false,
+    final search_ctrl.SearchViewState viewState = _controller.state;
+    final Map<String, List<Map>> sections = _controller.sections;
+    final List<Map> suggestions = _controller.suggestions;
+    final bool hasQuery = _controller.query.trim().isNotEmpty;
+    final bool shortQuery = _controller.query.trim().length < 2;
+    final List<String> sortedKeys = [
+      'Top Result',
+      'Songs',
+      'Artists',
+      'Albums',
+      'Playlists'
+    ].where((key) => sections[key]?.isNotEmpty ?? false).toList();
+    return PopScope(
+      canPop: kIsWeb || !Platform.isIOS,
+      child: GradientContainer(
+        child: SafeArea(
+        top: true,
         child: Column(
           children: [
             Expanded(
@@ -247,13 +221,10 @@ class _SearchPageState extends State<SearchPage> {
                   isYt: false,
                   controller: controller,
                   liveSearch: liveSearch,
-                  onQueryChanged: handleLiveSearch,
-                  onSuggestionsChanged: (suggestions) {
-                    print('Suggestions received: ${suggestions.length}');
-                    setState(() {
-                      liveSuggestions = suggestions;
-                    });
-                  },
+                  onQueryChanged: _controller.onQueryChanged,
+                  onSubmitted: handleFullSearch,
+                  onClear: _controller.clear,
+                  debounceDuration: Duration.zero,
                   autofocus: widget.autofocus,
                   hintText: AppLocalizations.of(context)!.searchText,
                   leading: IconButton(
@@ -277,29 +248,18 @@ class _SearchPageState extends State<SearchPage> {
                       }
                       return false;
                     },
-                    child: (fromHome!)
+                    child: (viewState == search_ctrl.SearchViewState.idle ||
+                            viewState == search_ctrl.SearchViewState.typing ||
+                            shortQuery)
                       ? SingleChildScrollView(
                           physics: const BouncingScrollPhysics(),
-                          padding: const EdgeInsets.only(top: 85),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                                // Flat entity-only suggestions (Hide text suggestions)
-                                if (liveSuggestions.isNotEmpty) 
-                                  ListView.builder(
-                                    physics: const NeverScrollableScrollPhysics(),
-                                    shrinkWrap: true,
-                                    itemCount: liveSuggestions.length,
-                                    padding: const EdgeInsets.only(top: 10),
-                                    itemBuilder: (context, index) {
-                                      final item = liveSuggestions[index] as Map;
-                                      return _buildSuggestionRow(item);
-                                    },
-                                  ),
-                              if (showHistory && search.isNotEmpty && liveSuggestions.isEmpty) ...[ 
+                              if (showHistory && search.isNotEmpty) ...[ 
                                 Padding(
                                   padding: const EdgeInsets.fromLTRB(
-                                      25, 20, 20, 10),
+                                      16, 24, 16, 12),
                                   child: Row(
                                     mainAxisAlignment:
                                         MainAxisAlignment.spaceBetween,
@@ -310,6 +270,7 @@ class _SearchPageState extends State<SearchPage> {
                                           color: Colors.white,
                                           fontSize: 22,
                                           fontWeight: FontWeight.w800,
+                                          letterSpacing: -0.4,
                                         ),
                                       ),
                                       IconButton(
@@ -335,6 +296,10 @@ class _SearchPageState extends State<SearchPage> {
                                   padding: EdgeInsets.zero,
                                   itemBuilder: (context, index) {
                                     return ListTile(
+                                      contentPadding: const EdgeInsets.symmetric(
+                                        horizontal: 16,
+                                        vertical: 4,
+                                      ),
                                       leading: const Icon(
                                         CupertinoIcons.time,
                                         size: 22,
@@ -364,7 +329,6 @@ class _SearchPageState extends State<SearchPage> {
                                 ),
                                   const SizedBox(height: 10),
                               ],
-                              if (liveSuggestions.isEmpty)
                               ValueListenableBuilder(
                                 valueListenable: topSearch,
                                 builder: (BuildContext context,
@@ -376,7 +340,7 @@ class _SearchPageState extends State<SearchPage> {
                                     children: [
                                       Padding(
                                         padding: const EdgeInsets.fromLTRB(
-                                            25, 10, 20, 10),
+                                            16, 20, 16, 10),
                                         child: Text(
                                           AppLocalizations.of(context)!
                                               .trendingSearch,
@@ -384,6 +348,7 @@ class _SearchPageState extends State<SearchPage> {
                                             color: Colors.white,
                                             fontSize: 22,
                                             fontWeight: FontWeight.w800,
+                                            letterSpacing: -0.4,
                                           ),
                                         ),
                                       ),
@@ -399,8 +364,8 @@ class _SearchPageState extends State<SearchPage> {
                                               ListTile(
                                                 contentPadding:
                                                     const EdgeInsets.symmetric(
-                                                        horizontal: 25,
-                                                        vertical: 5),
+                                                        horizontal: 16,
+                                                        vertical: 6),
                                                 leading: Icon(
                                                   Icons.trending_up_rounded,
                                                   color: Theme.of(context)
@@ -441,261 +406,55 @@ class _SearchPageState extends State<SearchPage> {
                           ),
                         )
                       : AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 300),
-                          child: liveSuggestions.isNotEmpty
-                              ? SingleChildScrollView(
-                                  padding: const EdgeInsets.only(top: 85, bottom: 100),
-                                  physics: const BouncingScrollPhysics(),
-                                  // Flat entity-only suggestions (Hide text suggestions)
-                                  child: ListView.builder(
-                                    physics: const NeverScrollableScrollPhysics(),
-                                    shrinkWrap: true,
-                                    itemCount: liveSuggestions.length,
-                                    padding: const EdgeInsets.only(top: 10),
-                                    itemBuilder: (context, index) {
-                                      final item = liveSuggestions[index] as Map;
-                                      return _buildSuggestionRow(item);
-                                    },
-                                  ),
-                                )
-                              : !fetched
-                              ? _buildLoadingState(context)
-                          : (searchedData.isEmpty)
-                              ? nothingFound(context)
-                              : SingleChildScrollView(
-                                  padding: const EdgeInsets.only(
-                                    top: 85,
-                                    bottom: 100, // Add bottom padding for MiniPlayer
-                                  ),
-                                  physics: const BouncingScrollPhysics(),
-                                  child: Column(
-                                    children: sortedKeys.map(
-                                      (e) {
-                                        final String key = e.toString();
-                                        final List? value =
-                                            searchedData[key] as List?;
- 
-                                        if (value == null || value.isEmpty) {
-                                          return const SizedBox();
-                                        }
-
-                                        // Section Heading + View All
-                                        Widget heading = Padding(
-                                          padding: const EdgeInsets.fromLTRB(25, 20, 15, 12),
-                                          child: Row(
-                                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                            children: [
-                                              Text(
-                                                key,
-                                                style: const TextStyle(
-                                                  color: Colors.white,
-                                                  fontSize: 20,
-                                                  fontWeight: FontWeight.w800,
-                                                  letterSpacing: -0.5,
-                                                ),
-                                              ),
-                                              if (key != 'Top Result')
-                                                GestureDetector(
-                                                  onTap: () {
-                                                    // Dynamic Navigation for View All
-                                                    if (key == 'Songs') {
-                                                      Navigator.push(
-                                                        context,
-                                                        PageRouteBuilder(
-                                                          opaque: false,
-                                                          pageBuilder: (_, __, ___) => SongsListPage(
-                                                            listItem: {
-                                                              'id': query == '' ? widget.query : query,
-                                                              'title': key,
-                                                              'type': 'songs',
-                                                            },
-                                                          ),
-                                                        ),
-                                                      );
-                                                    } else {
-                                                      Navigator.push(
-                                                        context,
-                                                        PageRouteBuilder(
-                                                          opaque: false,
-                                                          pageBuilder: (_, __, ___) => AlbumSearchPage(
-                                                            query: query == '' ? widget.query : query,
-                                                            type: key,
-                                                          ),
-                                                        ),
-                                                      );
-                                                    }
-                                                  },
-                                                  child: Text(
-                                                    'VIEW ALL',
-                                                    style: TextStyle(
-                                                      fontSize: 12,
-                                                      fontWeight: FontWeight.bold,
-                                                      color: Colors.white.withOpacity(0.5),
-                                                      letterSpacing: 1.0,
-                                                    ),
-                                                  ),
-                                                ),
-                                            ],
-                                          ),
-                                        );
-
-                                        // Section Content
-                                        Widget content;
-                                        if (key == 'Songs' || key == 'Top Result') {
-                                          // List view for Songs (Top 5-10)
-                                          content = ListView.builder(
-                                            itemCount: value.length > 5 ? 5 : value.length,
-                                            shrinkWrap: true,
-                                            padding: EdgeInsets.zero,
-                                            physics: const NeverScrollableScrollPhysics(),
-                                            itemBuilder: (context, index) {
-                                              final item = value[index];
-                                              return ListTile(
-                                                contentPadding: const EdgeInsets.symmetric(horizontal: 25),
-                                                leading: ClipRRect(
-                                                  borderRadius: BorderRadius.circular(6),
-                                                  child: CachedNetworkImage(
-                                                    imageUrl: kIsWeb
-                                                        ? WebHelper.getProxiedUri(Uri.parse(
-                                                            item['image']
-                                                                .toString()
-                                                                .replaceAll('http:', 'https:'),
-                                                          )).toString()
-                                                        : item['image']
-                                                            .toString()
-                                                            .replaceAll('http:', 'https:'),
-                                                    width: 48,
-                                                    height: 48,
-                                                    fit: BoxFit.cover,
-                                                    placeholder: (context, url) => const Image(image: AssetImage('assets/cover.jpg')),
-                                                  ),
-                                                ),
-                                                title: Text(
-                                                  item['title'].toString().unescape(),
-                                                  maxLines: 1,
-                                                  overflow: TextOverflow.ellipsis,
-                                                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15, color: Colors.white),
-                                                ),
-                                                subtitle: Text(
-                                                  item['subtitle'].toString().unescape(),
-                                                  maxLines: 1,
-                                                  overflow: TextOverflow.ellipsis,
-                                                  style: TextStyle(color: Colors.white.withOpacity(0.7), fontSize: 13),
-                                                ),
-                                                trailing: SongTileTrailingMenu(data: item as Map),
-                                                onTap: () {
-                                                  Navigator.push(
-                                                    context,
-                                                    PageRouteBuilder(
-                                                      opaque: false,
-                                                      pageBuilder: (_, __, ___) => PlayScreen(
-                                                        songsList: value,
-                                                        index: index,
-                                                        offline: false,
-                                                        fromDownloads: false,
-                                                        fromMiniplayer: false,
-                                                        recommend: true,
-                                                      ),
-                                                    ),
-                                                  );
-                                                },
-                                              );
-                                            },
-                                          );
-                                        } else {
-                                          // Horizontal list for Artists, Albums, Playlists
-                                          content = SizedBox(
-                                            height: 180,
-                                            child: ListView.builder(
-                                              scrollDirection: Axis.horizontal,
-                                              padding: const EdgeInsets.symmetric(horizontal: 20),
-                                              itemCount: value.length,
-                                              itemBuilder: (context, index) {
-                                                final item = value[index];
-                                                final bool isArtist = key == 'Artists' || (key == 'Top Result' && item['type'] == 'artist');
-                                                return GestureDetector(
-                                                  onTap: () {
-                                                    Navigator.push(
-                                                      context,
-                                                      PageRouteBuilder(
-                                                        opaque: false,
-                                                        pageBuilder: (_, __, ___) => isArtist
-                                                            ? ArtistSearchPage(data: item as Map)
-                                                            : SongsListPage(listItem: item as Map),
-                                                      ),
-                                                    );
-                                                  },
-                                                  child: Container(
-                                                    width: 120,
-                                                    margin: const EdgeInsets.symmetric(horizontal: 8),
-                                                    child: Column(
-                                                      children: [
-                                                        ClipRRect(
-                                                          borderRadius: BorderRadius.circular(isArtist ? 60 : 8),
-                                                          child: CachedNetworkImage(
-                                                            imageUrl: kIsWeb
-                                                                ? WebHelper.getProxiedUri(Uri.parse(
-                                                                    item['image']
-                                                                        .toString()
-                                                                        .replaceAll('http:', 'https:'),
-                                                                  )).toString()
-                                                                : item['image']
-                                                                    .toString()
-                                                                    .replaceAll('http:', 'https:'),
-                                                            width: 120,
-                                                            height: 120,
-                                                            fit: BoxFit.cover,
-                                                            placeholder: (context, url) => const Image(image: AssetImage('assets/cover.jpg')),
-                                                          ),
-                                                        ),
-                                                        const SizedBox(height: 8),
-                                                        Text(
-                                                          item['title'].toString().unescape(),
-                                                          maxLines: 1,
-                                                          overflow: TextOverflow.ellipsis,
-                                                          textAlign: TextAlign.center,
-                                                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: Colors.white),
-                                                        ),
-                                                        Text(
-                                                          item['subtitle'].toString().unescape(),
-                                                          maxLines: 1,
-                                                          overflow: TextOverflow.ellipsis,
-                                                          textAlign: TextAlign.center,
-                                                          style: TextStyle(fontSize: 11, color: Colors.white.withOpacity(0.7)),
-                                                        ),
-                                                      ],
-                                                    ),
-                                                  ),
-                                                );
-                                              },
-                                            ),
-                                          );
-                                        }
-
-                                        return Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
-                                          children: [heading, content],
-                                        );
-                                      },
-                                    ).toList(),
-                                  ),
-                                ),
-                        ),
-                      ),
-                    onSubmitted: handleFullSearch,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+                          duration: const Duration(milliseconds: 200),
+                          transitionBuilder: (child, animation) {
+                            final slide = Tween<Offset>(
+                              begin: const Offset(0, 0.03),
+                              end: Offset.zero,
+                            ).animate(animation);
+                            return FadeTransition(
+                              opacity: animation,
+                              child: SlideTransition(
+                                position: slide,
+                                child: child,
+                              ),
+                            );
+                          },
+                          child: (_controller.expandedSection != null)
+                             ? _buildExpandedSection()
+                             : (viewState == search_ctrl.SearchViewState.loadingResults)
+                               ? _buildLoadingState(context)
+                               : (viewState == search_ctrl.SearchViewState.showingResults)
+                               ? _buildResultsSections(
+                                   context,
+                                   sortedKeys,
+                                   sections,
+                                 )
+                               : (viewState == search_ctrl.SearchViewState.showingSuggestions)
+                               ? _buildSuggestionsList(suggestions)
+                               : (viewState == search_ctrl.SearchViewState.loadingSuggestions)
+                               ? _buildTypingHint(context)
+                               : (viewState == search_ctrl.SearchViewState.empty)
+                               ? nothingFound(context)
+                               : (viewState == search_ctrl.SearchViewState.error)
+                               ? _buildErrorState(context)
+                               : const SizedBox.shrink(),
+                            ), // AS (518)
+                          ), // NL (363)
+                  ), // SB (335)
+                ), // GD (331)
+              ), // Scaffold (328)
+            ), // Expanded (327)
+          ], // List (326)
+        ), // Column (325)
+      ), // SafeArea (323)
+    ), // GC (322)
+  ); // PopScope (320)
+}
   Widget _buildLoadingState(BuildContext context) {
     return SingleChildScrollView(
       physics: const BouncingScrollPhysics(),
-      padding: const EdgeInsets.only(top: 80, bottom: 100),
+      padding: const EdgeInsets.only(top: 20, bottom: 100),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -766,32 +525,32 @@ class _SearchPageState extends State<SearchPage> {
         children: [
           Icon(
             CupertinoIcons.search,
-            size: 80,
+            size: 64,
             color: Theme.of(context).colorScheme.secondary.withOpacity(0.4),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 16),
           Text(
             'No matches found',
             style: TextStyle(
-              fontSize: 20,
+              fontSize: 18,
               fontWeight: FontWeight.bold,
               color: Colors.white,
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           Text(
             'Try a different spelling or\nsearch on YouTube',
             textAlign: TextAlign.center,
             style: TextStyle(
-              fontSize: 15,
+              fontSize: 14,
               color: Theme.of(context).colorScheme.secondary.withOpacity(0.6),
             ),
           ),
-          const SizedBox(height: 30),
+          const SizedBox(height: 20),
           FilledButton.icon(
             onPressed: () async {
               final String searchQuery =
-                  query.isEmpty ? widget.query : query;
+                  _controller.query.isEmpty ? widget.query : _controller.query;
               final Uri url = Uri.parse(
                   'https://www.youtube.com/results?search_query=$searchQuery');
               if (await canLaunchUrl(url)) {
@@ -817,6 +576,10 @@ class _SearchPageState extends State<SearchPage> {
 
     return InkWell(
       onTap: () {
+        if (type == 'keyword') {
+          handleFullSearch(title);
+          return;
+        }
         if (type == 'song') {
           Navigator.push(
             context,
@@ -851,26 +614,28 @@ class _SearchPageState extends State<SearchPage> {
         }
       },
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
         child: Row(
           children: [
-            // Image: 40-44px square or circle
+            // Icon/Image
             SizedBox(
               width: 44,
               height: 44,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(isArtist ? 22 : 4),
-                child: CachedNetworkImage(
-                  imageUrl: kIsWeb
-                      ? WebHelper.getProxiedUri(Uri.parse(
-                          item['image'].toString().replaceAll('http:', 'https:'),
-                        )).toString()
-                      : item['image'].toString().replaceAll('http:', 'https:'),
-                  fit: BoxFit.cover,
-                  placeholder: (context, url) => Container(color: Colors.white10),
-                  errorWidget: (context, url, error) => const Icon(CupertinoIcons.music_note, size: 20),
-                ),
-              ),
+              child: type == 'keyword'
+                ? const Icon(Icons.search_rounded, color: Colors.white54, size: 24)
+                : ClipRRect(
+                    borderRadius: BorderRadius.circular(isArtist ? 22 : 4),
+                    child: CachedNetworkImage(
+                      imageUrl: kIsWeb
+                          ? WebHelper.getProxiedUri(Uri.parse(
+                              item['image'].toString().replaceAll('http:', 'https:'),
+                            )).toString()
+                          : item['image'].toString().replaceAll('http:', 'https:'),
+                      fit: BoxFit.cover,
+                      placeholder: (context, url) => Container(color: Colors.white10),
+                      errorWidget: (context, url, error) => const Icon(CupertinoIcons.music_note, size: 20),
+                    ),
+                  ),
             ),
             const SizedBox(width: 16),
             // Typography
@@ -891,7 +656,7 @@ class _SearchPageState extends State<SearchPage> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    '${type.toUpperCase()} • $subtitle',
+                    type == 'keyword' ? 'Search suggestion' : '${type.toUpperCase()} • $subtitle',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -906,6 +671,428 @@ class _SearchPageState extends State<SearchPage> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildTypingHint(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
+      child: Row(
+        children: [
+          const SizedBox(
+            height: 18,
+            width: 18,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+          const SizedBox(width: 10),
+          Text(
+            'Searching...',
+            style: TextStyle(
+              color: Colors.white.withOpacity(0.6),
+              fontSize: 14,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSuggestionsList(List<Map> suggestions) {
+    return MediaQuery.removePadding(
+      context: context,
+      removeTop: true,
+      child: SingleChildScrollView(
+        controller: _scrollController,
+        padding: const EdgeInsets.only(bottom: 25),
+        physics: const BouncingScrollPhysics(),
+        child: ListView.builder(
+          physics: const NeverScrollableScrollPhysics(),
+          shrinkWrap: true,
+          itemCount: suggestions.length,
+          padding: const EdgeInsets.only(top: 10),
+          itemBuilder: (context, index) {
+            final item = suggestions[index] as Map;
+            return _buildSuggestionRow(item);
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildResultsSections(
+    BuildContext context,
+    List<String> sortedKeys,
+    Map<String, List<Map>> sections,
+  ) {
+    return MediaQuery.removePadding(
+      context: context,
+      removeTop: true,
+      child: SingleChildScrollView(
+        key: const PageStorageKey('search-results'),
+        controller: _scrollController,
+        padding: const EdgeInsets.only(bottom: 25),
+        physics: const BouncingScrollPhysics(),
+        child: Column(
+          children: sortedKeys.map<Widget>(
+            (e) {
+              final String key = e.toString();
+              final List<Map>? value = sections[key];
+
+              if (value == null || value.isEmpty) {
+                return const SizedBox();
+              }
+
+              // Section Heading + View All
+              Widget heading = Padding(
+                padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      key,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.5,
+                      ),
+                    ),
+                    if (key != 'Top Result')
+                      GestureDetector(
+                        onTap: () => _controller.openSection(key),
+                        child: Text(
+                          'VIEW ALL',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white.withOpacity(0.5),
+                            letterSpacing: 1.0,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              );
+
+              // Section Content
+              Widget content;
+              if (key == 'Songs' || key == 'Top Result') {
+                content = ListView.builder(
+                  itemCount: value.length > 4 ? 4 : value.length,
+                  shrinkWrap: true,
+                  padding: EdgeInsets.zero,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemBuilder: (context, index) {
+                    final item = value[index];
+                    return ListTile(
+                      contentPadding:
+                          const EdgeInsets.symmetric(horizontal: 25),
+                      leading: ClipRRect(
+                        borderRadius: BorderRadius.circular(6),
+                        child: CachedNetworkImage(
+                          imageUrl: kIsWeb
+                              ? WebHelper.getProxiedUri(
+                                      Uri.parse(
+                                        item['image']
+                                            .toString()
+                                            .replaceAll('http:', 'https:'),
+                                      ),
+                                    )
+                                    .toString()
+                              : item['image']
+                                  .toString()
+                                  .replaceAll('http:', 'https:'),
+                          width: 48,
+                          height: 48,
+                          fit: BoxFit.cover,
+                          placeholder: (context, url) => const Image(
+                            image: AssetImage('assets/cover.jpg'),
+                          ),
+                        ),
+                      ),
+                      title: Text(
+                        item['title'].toString().unescape(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 15,
+                          color: Colors.white,
+                        ),
+                      ),
+                      subtitle: Text(
+                        item['subtitle'].toString().unescape(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: Colors.white.withOpacity(0.7),
+                          fontSize: 13,
+                        ),
+                      ),
+                      trailing: SongTileTrailingMenu(data: item as Map),
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          PageRouteBuilder(
+                            opaque: false,
+                            pageBuilder: (_, __, ___) => PlayScreen(
+                              songsList: value,
+                              index: index,
+                              offline: false,
+                              fromDownloads: false,
+                              fromMiniplayer: false,
+                              recommend: true,
+                            ),
+                          ),
+                        );
+                      },
+                    );
+                  },
+                );
+              } else {
+                content = SizedBox(
+                  height: 180,
+                  child: ListView.builder(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    itemCount: value.length > 4 ? 4 : value.length,
+                    itemBuilder: (context, index) {
+                      final item = value[index];
+                      final bool isArtist =
+                          key == 'Artists' ||
+                              (key == 'Top Result' &&
+                                  item['type'] == 'artist');
+                      return GestureDetector(
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            PageRouteBuilder(
+                              opaque: false,
+                              pageBuilder: (_, __, ___) => isArtist
+                                  ? ArtistSearchPage(data: item as Map)
+                                  : SongsListPage(listItem: item as Map),
+                            ),
+                          );
+                        },
+                        child: Container(
+                          width: 120,
+                          margin: const EdgeInsets.symmetric(horizontal: 8),
+                          child: Column(
+                            children: [
+                              ClipRRect(
+                                borderRadius:
+                                    BorderRadius.circular(isArtist ? 60 : 8),
+                                child: CachedNetworkImage(
+                                  imageUrl: kIsWeb
+                                      ? WebHelper.getProxiedUri(
+                                              Uri.parse(
+                                                item['image']
+                                                    .toString()
+                                                    .replaceAll(
+                                                        'http:', 'https:'),
+                                              ),
+                                            )
+                                            .toString()
+                                      : item['image']
+                                          .toString()
+                                          .replaceAll('http:', 'https:'),
+                                  width: 120,
+                                  height: 120,
+                                  fit: BoxFit.cover,
+                                  placeholder: (context, url) => const Image(
+                                    image: AssetImage('assets/cover.jpg'),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                item['title'].toString().unescape(),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w500,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              Text(
+                                item['subtitle'].toString().unescape(),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: Colors.white.withOpacity(0.7),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                );
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [heading, content],
+              );
+            },
+          ).toList(),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildErrorState(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 24),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(
+              Icons.wifi_off_rounded,
+              size: 46,
+              color: Colors.white54,
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'Connection issue',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: Colors.white,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Try again in a moment.',
+              style: TextStyle(
+                fontSize: 13,
+                color: Colors.white.withOpacity(0.6),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildExpandedSection() {
+    final String section = _controller.expandedSection ?? '';
+    final List<Map> expandedResults = _controller.expandedResults;
+    final bool loadingMore = _controller.loadingMore;
+    final bool isArtist = section == 'Artists';
+    return Column(
+      children: [
+        // Section Header
+        Container(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                section,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 24,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.5,
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.close_rounded, color: Colors.white, size: 22),
+                onPressed: _controller.closeSection,
+              ),
+            ],
+          ),
+        ),
+        // Results List
+        Expanded(
+          child: ListView.builder(
+            controller: _scrollController,
+            physics: const BouncingScrollPhysics(),
+            padding: const EdgeInsets.only(bottom: 100),
+            itemCount: expandedResults.length + 1,
+            itemBuilder: (context, index) {
+              if (index == expandedResults.length) {
+                return loadingMore 
+                  ? const Center(child: Padding(padding: EdgeInsets.all(20), child: CircularProgressIndicator()))
+                  : const SizedBox(height: 50);
+              }
+              final item = expandedResults[index] as Map;
+              final bool isArtistItem = isArtist || item['type'] == 'artist';
+              
+              return ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                leading: ClipRRect(
+                  borderRadius: BorderRadius.circular(isArtistItem ? 60 : 6),
+                  child: CachedNetworkImage(
+                    imageUrl: kIsWeb
+                        ? WebHelper.getProxiedUri(Uri.parse(
+                            item['image'].toString().replaceAll('http:', 'https:'),
+                          )).toString()
+                        : item['image'].toString().replaceAll('http:', 'https:'),
+                    width: 52,
+                    height: 52,
+                    fit: BoxFit.cover,
+                    placeholder: (context, url) => const Image(image: AssetImage('assets/cover.jpg')),
+                  ),
+                ),
+                title: Text(
+                  item['title'].toString().unescape(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16, color: Colors.white),
+                ),
+                subtitle: Text(
+                  item['subtitle'].toString().unescape(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: Colors.white.withOpacity(0.6), fontSize: 13),
+                ),
+                trailing: (item['type'] == 'song') ? SongTileTrailingMenu(data: item) : null,
+                onTap: () {
+                   if (item['type'] == 'song') {
+                      Navigator.push(
+                        context,
+                        PageRouteBuilder(
+                          opaque: false,
+                          pageBuilder: (_, __, ___) => PlayScreen(
+                            songsList: expandedResults,
+                            index: index,
+                            offline: false,
+                            fromDownloads: false,
+                            fromMiniplayer: false,
+                            recommend: true,
+                          ),
+                        ),
+                      );
+                   } else if (item['type'] == 'artist') {
+                      Navigator.push(
+                        context,
+                        PageRouteBuilder(
+                          opaque: false,
+                          pageBuilder: (_, __, ___) => ArtistSearchPage(data: item),
+                        ),
+                      );
+                   } else {
+                      Navigator.push(
+                        context,
+                        PageRouteBuilder(
+                          opaque: false,
+                          pageBuilder: (_, __, ___) => SongsListPage(listItem: item),
+                        ),
+                      );
+                   }
+                },
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 }

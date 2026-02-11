@@ -23,13 +23,13 @@ class _LibraryPageState extends State<LibraryPage> {
     final bool rotated = MediaQuery.of(context).size.height < screenWidth;
     return ListView(
       physics: const BouncingScrollPhysics(),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       children: [
         AppBar(
           title: Text(
             AppLocalizations.of(context)!.library,
             style: const TextStyle(
-              fontSize: 26,
+              fontSize: 24,
               fontWeight: FontWeight.w800,
               letterSpacing: -0.5,
               color: Colors.white,
@@ -145,6 +145,9 @@ class LibraryTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      minLeadingWidth: 28,
+      horizontalTitleGap: 14,
       title: Text(
         title,
         style: TextStyle(

@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'package:soul/Helpers/config.dart';
 import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
@@ -6,12 +7,31 @@ class GradientContainer extends StatefulWidget {
   final Widget? child;
   final bool? opacity;
   const GradientContainer({required this.child, this.opacity});
+
+  // Predefined themes for the session
+  static final List<List<Color>> _themes = [
+    [const Color(0xFF0F1621), const Color(0xFF14202E), const Color(0xFF0F1621)], // Deep Navy
+    [const Color(0xFF0F111E), const Color(0xFF1C1625), const Color(0xFF0F111E)], // Deep Purple
+    [const Color(0xFF0C1412), const Color(0xFF0D2520), const Color(0xFF0C1412)], // Deep Teal
+    [const Color(0xFF111111), const Color(0xFF202020), const Color(0xFF111111)], // Charcoal
+  ];
+
+  static List<Color>? _selectedTheme;
+
   @override
   _GradientContainerState createState() => _GradientContainerState();
 }
 
 class _GradientContainerState extends State<GradientContainer> {
   MyTheme currentTheme = GetIt.I<MyTheme>();
+
+  @override
+  void initState() {
+    super.initState();
+    // Randomly select ONE theme if not already selected for this session
+    GradientContainer._selectedTheme ??= GradientContainer._themes[Random().nextInt(GradientContainer._themes.length)];
+  }
+
   @override
   Widget build(BuildContext context) {
     if (Theme.of(context).brightness == Brightness.light) {
@@ -30,18 +50,14 @@ class _GradientContainerState extends State<GradientContainer> {
       );
     }
 
-    // Locked Vertical Gradient for Home Identity
+    // Randomized but Persistent Vertical Gradient for Home Identity
     return Container(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [
-            Color(0xFF0F161E), // Deep Dark
-            Color(0xFF0F2027), // Subtle Blue/Green tint
-            Color(0xFF0F161E), // Deep Dark
-          ],
-          stops: [0.0, 0.5, 1.0],
+          colors: GradientContainer._selectedTheme!,
+          stops: const [0.0, 0.5, 1.0],
         ),
       ),
       child: widget.child,

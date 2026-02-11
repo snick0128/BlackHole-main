@@ -37,7 +37,15 @@ class _RecentlyPlayedState extends State<RecentlyPlayed> {
             child: Scaffold(
               backgroundColor: Colors.transparent,
               appBar: AppBar(
-                title: Text(AppLocalizations.of(context)!.lastSession),
+                title: Text(
+                  AppLocalizations.of(context)!.lastSession,
+                  style: const TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.5,
+                    color: Colors.white,
+                  ),
+                ),
                 centerTitle: true,
                 backgroundColor: Colors.transparent,
                 elevation: 0,
@@ -46,16 +54,7 @@ class _RecentlyPlayedState extends State<RecentlyPlayed> {
                     icon: const Icon(Icons.search_rounded),
                     tooltip: AppLocalizations.of(context)!.search,
                     onPressed: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => SearchPage(
-                            query: '',
-                            fromHome: false,
-                            autofocus: true,
-                          ),
-                        ),
-                      );
+                      SearchPage.open(context, autofocus: true);
                     },
                   ),
                   IconButton(
@@ -83,7 +82,7 @@ class _RecentlyPlayedState extends State<RecentlyPlayed> {
                     )
                   : ListView.builder(
                       physics: const BouncingScrollPhysics(),
-                      padding: const EdgeInsets.only(top: 10, bottom: 10),
+                      padding: const EdgeInsets.only(top: 12, bottom: 12),
                       shrinkWrap: true,
                       itemCount: _songs.length,
                       itemExtent: 70.0,
@@ -113,6 +112,10 @@ class _RecentlyPlayedState extends State<RecentlyPlayed> {
                                   Hive.box('cache').put('recentSongs', _songs);
                                 },
                                 child: ListTile(
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                    vertical: 6,
+                                  ),
                                   leading: Card(
                                     elevation: 5,
                                     shape: RoundedRectangleBorder(

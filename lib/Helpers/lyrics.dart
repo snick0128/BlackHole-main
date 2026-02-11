@@ -16,17 +16,44 @@ class Lyrics {
     try {
       if (saavnHas) {
         print('Trying Saavn...');
-        return await getSaavnLyrics(id);
+        final saavn = await getSaavnLyrics(id);
+        if (saavn.isNotEmpty) return saavn;
       }
 
+      print('Trying Lyrics.ovh...');
+      final ovh = await getOvhLyrics(title: title, artist: artist);
+      if (ovh.isNotEmpty) return ovh;
+
       print('Trying Musixmatch...');
-      String lyrics = await getMusixMatchLyrics(title: title, artist: artist);
-      if (lyrics.isNotEmpty) return lyrics;
+      final musix = await getMusixMatchLyrics(title: title, artist: artist);
+      if (musix.isNotEmpty) return musix;
 
       print('Trying Google Lyrics...');
       return await getGoogleLyrics(title: title, artist: artist);
     } catch (e, stack) {
       print('Lyrics fetch error: $e\n$stack');
+      return '';
+    }
+  }
+
+  static Future<String> getOvhLyrics({
+    required String title,
+    required String artist,
+  }) async {
+    try {
+      final String cleanTitle = title.split(' (').first.split(' - ').first;
+      final String urlString = 'https://api.lyrics.ovh/v1/$artist/$cleanTitle';
+      final uri = Uri.parse(Uri.encodeFull(urlString));
+      final proxiedUri = kIsWeb ? WebHelper.getProxiedUri(uri) : uri;
+      
+      final res = await get(proxiedUri).timeout(const Duration(seconds: 15));
+      if (res.statusCode == 200) {
+        final Map data = json.decode(res.body);
+        return (data['lyrics'] ?? '').toString().trim();
+      }
+      return '';
+    } catch (e) {
+      print('getOvhLyrics error: $e');
       return '';
     }
   }

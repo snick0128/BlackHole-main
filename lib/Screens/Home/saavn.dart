@@ -1,10 +1,11 @@
 import 'dart:io' if (dart.library.html) 'package:soul/Helpers/platform_stub.dart';
 import 'dart:math';
 import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:soul/APIs/api.dart';
+import 'package:soul/APIs/api_selector.dart';
 import 'package:soul/CustomWidgets/horizontal_albumlist.dart';
 import 'package:soul/CustomWidgets/like_button.dart';
 import 'package:soul/CustomWidgets/on_hover.dart';
+import 'package:soul/CustomWidgets/speed_dial_carousel.dart';
 import 'package:soul/CustomWidgets/snackbar.dart';
 import 'package:soul/CustomWidgets/song_tile_trailing_menu.dart';
 import 'package:soul/Helpers/extensions.dart';
@@ -42,6 +43,8 @@ class SaavnHomePageState extends State<SaavnHomePage>
   int recentIndex = 0;
   int playlistIndex = 1;
   List quickPicks = [];
+  int _quickPicksPage = 0;
+  final PageController _quickPicksController = PageController(viewportFraction: 0.9);
 
   @override
   void initState() {
@@ -69,7 +72,7 @@ class SaavnHomePageState extends State<SaavnHomePage>
     Hive.box('cache').watch(key: 'recentSongs').listen((event) {
       if (mounted) getQuickPicks();
     });
-    
+
     // Initial data fetch
     if (!fetched) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -78,6 +81,12 @@ class SaavnHomePageState extends State<SaavnHomePage>
         }
       });
     }
+  }
+
+  @override
+  void dispose() {
+    _quickPicksController.dispose();
+    super.dispose();
   }
 
   Future<void> getHomePageData() async {
@@ -128,12 +137,21 @@ class SaavnHomePageState extends State<SaavnHomePage>
       try {
         // Get recos for the top 2 recently played songs
         for (var i = 0; i < min(augmented.length, 2); i++) {
-          final recos = await SaavnAPI().getReco(augmented[i]['id'].toString());
-          final Set existingIds = augmented.map((e) => e['id']).toSet();
+          final String songId = augmented[i]['id']?.toString() ?? '';
+          if (songId.isEmpty) continue;
+          
+          final recos = await SaavnAPI().getReco(songId);
+          final Set existingIds = augmented
+              .where((e) => e != null && e['id'] != null)
+              .map((e) => e['id'].toString())
+              .toSet();
+              
           for (var song in recos) {
-            if (!existingIds.contains(song['id'])) {
+            if (song != null && 
+                song['id'] != null && 
+                !existingIds.contains(song['id'].toString())) {
               augmented.add(song);
-              existingIds.add(song['id']);
+              existingIds.add(song['id'].toString());
             }
             if (augmented.length >= 20) break;
           }
@@ -145,19 +163,23 @@ class SaavnHomePageState extends State<SaavnHomePage>
 
     // Still empty or too small? Fallback to home data trending
     if (augmented.length < 5 && data.isNotEmpty) {
-      for (final listKey in lists.skip(2)) {
-        if (data[listKey] != null) {
-          final songs = (data[listKey] as List)
-              .where((item) => item['type'] == 'song')
-              .toList();
-          for (var s in songs) {
-            if (!augmented.any((e) => e['id'] == s['id'])) {
-              augmented.add(s);
+      try {
+        for (final listKey in lists.skip(2)) {
+          if (data[listKey] is List) {
+            final List songs = (data[listKey] as List)
+                .where((item) => item is Map && item['type'] == 'song')
+                .toList();
+            for (var s in songs) {
+              if (s != null && !augmented.any((e) => e != null && e['id'] == s['id'])) {
+                augmented.add(s);
+              }
+              if (augmented.length >= 20) break;
             }
-            if (augmented.length >= 20) break;
           }
+          if (augmented.length >= 20) break;
         }
-        if (augmented.length >= 20) break;
+      } catch (e) {
+        debugPrint('QuickPicks Fallback Augmentation Error: $e');
       }
     }
 
@@ -250,20 +272,19 @@ class SaavnHomePageState extends State<SaavnHomePage>
       recentIndex = 1;
       playlistIndex = 0;
     }
-    return (data.isEmpty && recentList.isEmpty)
-        ? const Center(
-            child: CircularProgressIndicator(),
-          )
-        : RefreshIndicator(
-            onRefresh: () => getHomePageData(),
-            backgroundColor: Theme.of(context).cardColor,
-            color: Theme.of(context).colorScheme.secondary,
-            child: ListView.builder(
-            physics: const BouncingScrollPhysics(),
-            shrinkWrap: true,
-            padding: const EdgeInsets.fromLTRB(0, 0, 0, 20),
-            itemCount: data.isEmpty ? 2 : lists.length,
-            itemBuilder: (context, idx) {
+    if (data.isEmpty && recentList.isEmpty) {
+      return const SliverFillRemaining(
+        child: Center(
+          child: CircularProgressIndicator(),
+        ),
+      );
+    }
+
+    return SliverPadding(
+      padding: const EdgeInsets.only(bottom: 25),
+      sliver: SliverList(
+        delegate: SliverChildBuilderDelegate(
+          (context, idx) {
               if (idx == 0) {
                 // Quick Picks Section (Horizontal Scroll, 4 items per slide)
                 const int itemsPerSlide = 4;
@@ -279,9 +300,10 @@ class SaavnHomePageState extends State<SaavnHomePage>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
+                      padding: const EdgeInsets.fromLTRB(16, 24, 16, 12),
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
                           const Text(
                             'Quick picks',
@@ -289,7 +311,7 @@ class SaavnHomePageState extends State<SaavnHomePage>
                               fontSize: 22,
                               fontWeight: FontWeight.w800,
                               color: Colors.white,
-                              letterSpacing: -0.5,
+                              letterSpacing: -0.4,
                             ),
                           ),
                           GestureDetector(
@@ -309,13 +331,26 @@ class SaavnHomePageState extends State<SaavnHomePage>
                                 ),
                               );
                             },
-                            child: Text(
-                              'PLAY ALL',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.white.withOpacity(0.7),
-                                letterSpacing: 1.0,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 7,
+                              ),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(
+                                  color: Colors.white.withOpacity(0.15),
+                                  width: 1.2,
+                                ),
+                              ),
+                              child: Text(
+                                'PLAY ALL',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                  color: Colors.white.withOpacity(0.9),
+                                  letterSpacing: 0.8,
+                                ),
                               ),
                             ),
                           ),
@@ -324,10 +359,13 @@ class SaavnHomePageState extends State<SaavnHomePage>
                     ),
                     SizedBox(
                       height: 250, // Height for 4 items (~62px each)
-                      child: ListView.builder(
-                        scrollDirection: Axis.horizontal,
-                        physics: const BouncingScrollPhysics(),
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: PageView.builder(
+                        controller: _quickPicksController,
+                        onPageChanged: (int page) {
+                          setState(() {
+                            _quickPicksPage = page;
+                          });
+                        },
                         itemCount: slideCount,
                         itemBuilder: (context, slideIdx) {
                           final int start = slideIdx * itemsPerSlide;
@@ -356,7 +394,7 @@ class SaavnHomePageState extends State<SaavnHomePage>
                                     );
                                   },
                                   child: Padding(
-                                    padding: const EdgeInsets.only(bottom: 12),
+                                    padding: const EdgeInsets.only(bottom: 10),
                                     child: Row(
                                       children: [
                                         ClipRRect(
@@ -427,6 +465,28 @@ class SaavnHomePageState extends State<SaavnHomePage>
                         },
                       ),
                     ),
+                    if (slideCount > 1)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 10, bottom: 20),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: List.generate(
+                            slideCount,
+                            (index) => AnimatedContainer(
+                              duration: const Duration(milliseconds: 300),
+                              margin: const EdgeInsets.symmetric(horizontal: 4),
+                              height: 6,
+                              width: _quickPicksPage == index ? 16 : 6,
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(3),
+                                color: _quickPicksPage == index
+                                    ? Theme.of(context).colorScheme.secondary
+                                    : Colors.white.withOpacity(0.2),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                   ],
                 );
               }
@@ -459,36 +519,93 @@ class SaavnHomePageState extends State<SaavnHomePage>
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 25, 16, 12),
-                      child: const Text(
-                        'Speed Dial',
-                        style: TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w800,
-                          color: Colors.white,
-                          letterSpacing: -0.5,
-                        ),
-                      ),
-                    ),
-                    HorizontalAlbumsList(
-                      songsList: speedDialList,
-                      onTap: (int index) {
-                        Navigator.push(
-                          context,
-                          PageRouteBuilder(
-                            opaque: false,
-                            pageBuilder: (_, __, ___) => PlayScreen(
-                              songsList: speedDialList,
-                              index: index,
-                              offline: false,
-                              fromDownloads: false,
-                              fromMiniplayer: false,
-                              recommend: true,
+                    Container(
+                      color: Colors.transparent,
+                      padding: const EdgeInsets.fromLTRB(16, 28, 16, 6),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Speed Dial',
+                                  style: TextStyle(
+                                    fontSize: 24,
+                                    fontWeight: FontWeight.w800,
+                                    color: Colors.white,
+                                    letterSpacing: -0.6,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Your frequent plays',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: Colors.white.withOpacity(0.6),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                        );
-                      },
+                          if (speedDialList.length > 6)
+                            TextButton(
+                              onPressed: () {},
+                              style: TextButton.styleFrom(
+                                foregroundColor:
+                                    Theme.of(context).colorScheme.secondary,
+                              ),
+                              child: const Text(
+                                'See All',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    Container(
+                      color: Colors.transparent,
+                      padding: const EdgeInsets.only(bottom: 20),
+                      child: SpeedDialCarousel(
+                        items: speedDialList,
+                        onTap: (int index) {
+                          Navigator.push(
+                            context,
+                            PageRouteBuilder(
+                              opaque: false,
+                              transitionDuration:
+                                  const Duration(milliseconds: 300),
+                              reverseTransitionDuration:
+                                  const Duration(milliseconds: 250),
+                              pageBuilder: (_, __, ___) => SpeedDialDetailPage(
+                                item: speedDialList[index] as Map,
+                                related: speedDialList,
+                              ),
+                              transitionsBuilder:
+                                  (context, animation, secondary, child) {
+                                final curve = CurvedAnimation(
+                                  parent: animation,
+                                  curve: Curves.easeOut,
+                                );
+                                return FadeTransition(
+                                  opacity: curve,
+                                  child: SlideTransition(
+                                    position: Tween<Offset>(
+                                      begin: const Offset(0, 0.08),
+                                      end: Offset.zero,
+                                    ).animate(curve),
+                                    child: child,
+                                  ),
+                                );
+                              },
+                            ),
+                          );
+                        },
+                      ),
                     ),
                   ],
                 );
@@ -506,18 +623,20 @@ class SaavnHomePageState extends State<SaavnHomePage>
                             children: [
                               Padding(
                                 padding:
-                                    const EdgeInsets.fromLTRB(10, 10, 0, 5),
+                                    const EdgeInsets.fromLTRB(16, 24, 16, 12),
                                 child: Text(
                                   'Liked Artists',
                                   style: TextStyle(
                                     color: Colors.white,
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.bold,
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: -0.4,
                                   ),
                                 ),
                               ),
                             ],
                           ),
+                          const SizedBox(height: 0),
                           HorizontalAlbumsList(
                             songsList: likedArtistsList,
                             onTap: (int idx) {
@@ -546,15 +665,16 @@ class SaavnHomePageState extends State<SaavnHomePage>
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Padding(
-                          padding: const EdgeInsets.fromLTRB(10, 10, 0, 5),
+                          padding: const EdgeInsets.fromLTRB(16, 24, 16, 12),
                             child: Text(
                             (data['modules'][lists[idx]]?['title']?.toString().unescape() ?? '') == 'From the community'
                                 ? 'From the Soul'
                                 : (data['modules'][lists[idx]]?['title']?.toString().unescape() ?? ''),
                             style: TextStyle(
                               color: Colors.white,
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
+                              fontSize: 20,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.4,
                             ),
                           ),
                         ),
@@ -563,7 +683,7 @@ class SaavnHomePageState extends State<SaavnHomePage>
                           child: ListView.builder(
                             physics: const BouncingScrollPhysics(),
                             scrollDirection: Axis.horizontal,
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
                             itemCount: data['modules'][lists[idx]]?['title']
                                         ?.toString() ==
                                     'Radio Stations'
@@ -1020,9 +1140,11 @@ class SaavnHomePageState extends State<SaavnHomePage>
                           ),
                         ),
                       ],
-                    );
-            },
+                      );
+              },
+              childCount: data.isEmpty ? 2 : lists.length,
+            ),
           ),
-        );
+    );
   }
 }

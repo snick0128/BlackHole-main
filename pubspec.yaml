@@ -19,6 +19,7 @@ dependencies:
   dart_des: ^1.0.2
   device_info_plus: ^11.5.0
   flip_card: ^0.7.0
+  http: ^1.2.1
   flutter_archive: ^6.0.3
   flutter_displaymode: ^0.6.0
   flutter_localizations:

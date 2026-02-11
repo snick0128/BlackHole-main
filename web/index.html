@@ -44,6 +44,25 @@
 </head>
 
 <body style="background-color: #0F161E; margin: 0; padding: 0;">
+  <script>
+    const APP_VERSION = '2024.02.10.01';
+
+    // Skip check on local development to avoid infinite loops
+    if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+      console.log('Local development detected. Skipping early version check.');
+    } else {
+      // Immediate check before Flutter even boots
+      fetch('/version.json?v=' + new Date().getTime(), { cache: 'no-store' })
+        .then(response => response.json())
+        .then(data => {
+          if (data.version && data.version !== APP_VERSION) {
+            console.log('Version mismatch detected in index.html. Reloading...');
+            window.location.reload(true);
+          }
+        })
+        .catch(err => console.error('Early version check failed:', err));
+    }
+  </script>
   <script src="flutter_bootstrap.js" async></script>
   <script type="module">
     // Import the functions you need from the SDKs you need

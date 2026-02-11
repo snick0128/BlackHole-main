@@ -193,10 +193,10 @@ class _SettingPageState extends State<SettingPage> {
               [
                 Padding(
                   padding: const EdgeInsets.fromLTRB(
-                    10.0,
-                    10.0,
-                    10.0,
-                    10.0,
+                    16.0,
+                    16.0,
+                    16.0,
+                    16.0,
                   ),
                   child: GradientCard(
                     child: Column(
@@ -204,10 +204,10 @@ class _SettingPageState extends State<SettingPage> {
                       children: [
                         Padding(
                           padding: const EdgeInsets.fromLTRB(
-                            10.0,
-                            10.0,
-                            10.0,
-                            10.0,
+                            12.0,
+                            12.0,
+                            12.0,
+                            12.0,
                           ),
                           child: GradientCard(
                             child: Column(
